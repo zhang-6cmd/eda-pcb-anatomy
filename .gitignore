@@ -1,0 +1,16 @@
+/.vscode/*
+!/.vscode/extensions.json
+!/.vscode/settings.json
+/coverage/
+/dist/
+/node_modules/
+/tmp/
+/.eslintcache
+debug.log
+
+/build/
+/dist/
+/_docs/
+/_refs/
+/_docs_easyeda_api.zip
+*.log
