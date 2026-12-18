@@ -1,0 +1,85 @@
+/**
+ * PCB 解剖台 · 元件作用助手 —— 扩展入口（宿主侧）
+ *
+ * 宿主侧只负责：注册顶部菜单入口、打开内联框架（iframe/index.html）、
+ * 读取当前 PCB 选中元件并带位号聚焦到解剖台。
+ * 界面、规则库与 EDA 数据读取逻辑都在 iframe 内（iframe 中可直接访问全局 eda API）。
+ */
+import extensionConfig from '../extension.json' with { type: 'json' };
+
+const IFRAME_ID = 'pcb-anatomy-panel';
+const IFRAME_PATH = '/iframe/index.html';
+const FOCUS_KEY = 'pcb_anatomy_focus';
+
+export function activate(): void {
+	// 菜单在 headerMenus 中声明，此处无需额外注册
+}
+
+function openPanel(): void {
+	try {
+		eda.sys_IFrame.openIFrame(IFRAME_PATH, 1320, 840, IFRAME_ID, {
+			maximizeButton: true,
+			minimizeButton: true,
+		});
+	} catch (err) {
+		eda.sys_Dialog.showInformationMessage(
+			`打开 PCB 解剖台失败：${err instanceof Error ? err.message : String(err)}\n请确认当前处于 PCB 编辑页面，且扩展已正确安装。`,
+			'PCB 解剖台',
+		);
+	}
+}
+
+/** 菜单：打开 PCB 解剖台 */
+export function openAnatomy(): void {
+	openPanel();
+}
+
+/** 菜单：解剖当前选中的元件（把位号带给解剖台并自动选中） */
+export async function inspectSelected(): Promise<void> {
+	let designator = '';
+	try {
+		const ids = await eda.pcb_SelectControl.getAllSelectedPrimitives_PrimitiveId();
+		if (ids && ids.length) {
+			for (const id of ids) {
+				const comp = await eda.pcb_PrimitiveComponent.get(id);
+				const des = comp && comp.getState_Designator && comp.getState_Designator();
+				if (des) {
+					designator = String(des);
+					break;
+				}
+			}
+		}
+	} catch {
+		// 忽略：下方统一提示
+	}
+
+	if (!designator) {
+		eda.sys_Dialog.showInformationMessage(
+			'请先在 PCB 画布中选中一个元件，再执行「解剖当前选中的元件」。\n也可以直接打开「PCB 解剖台」，在解剖台界面里点选任意元件。',
+			'PCB 解剖台',
+		);
+		return;
+	}
+
+	try {
+		await eda.sys_Storage.setExtensionUserConfig(FOCUS_KEY, designator);
+	} catch {
+		// 存储失败不影响打开面板，用户可在面板里手动点选
+	}
+	openPanel();
+}
+
+/** 菜单：关于 */
+export function about(): void {
+	eda.sys_Dialog.showInformationMessage(
+		`PCB 解剖台 · 元件作用助手 v${extensionConfig.version}\n\n` +
+			'在 PCB 编辑器中图形化查看元件分布；点选元件即在画布中高亮定位，并显示：\n' +
+			'· 它在电路里的作用\n' +
+			'· 辅助判断：断电/上电怎么测、正常值范围\n' +
+			'· 常见故障与排查方向\n' +
+			'· 引脚与网络对照表\n\n' +
+			'所有规则均内置、离线可用；判断要点为通用工程经验，具体以器件手册与实测为准。\n' +
+			'出品：至境 ZhiJing',
+		'关于 PCB 解剖台',
+	);
+}
