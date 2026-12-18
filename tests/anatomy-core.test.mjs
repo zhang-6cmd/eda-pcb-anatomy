@@ -1,3 +1,6 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
 /**
  * 测试总入口：node --test tests/
  * 用例覆盖：
@@ -11,9 +14,6 @@
  *   T14 叠加清理与持久化 / T15 版本注入 / T16 精简与全量报告 / T17 存储 key 与时间戳合并 / T18 导出静默写盘与三态提示
  */
 import test from 'node:test';
-import assert from 'node:assert/strict';
-import fs from 'node:fs';
-import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -25,7 +25,7 @@ new Function(coreCode)();
 const core = globalThis.AnatomyCore;
 
 function compByDes(des) {
-	const c = fixture.components.find((x) => x.designator === des);
+	const c = fixture.components.find(x => x.designator === des);
 	assert.ok(c, `fixture 缺少 ${des}`);
 	return c;
 }
@@ -78,32 +78,32 @@ test('T2 作用与辅助判断内容', () => {
 	assert.match(ldo.partType, /LDO|线性稳压/);
 	assert.match(ldo.purpose, /降压|稳压/);
 	assert.ok(ldo.checks.length >= 4, 'LDO 应给出至少 4 条测量/判断步骤');
-	assert.ok(ldo.checks.some((s) => /VIN/.test(s) && /VOUT/.test(s)), 'LDO 判断应包含输入/输出电压');
-	assert.ok(ldo.checks.some((s) => /0Ω|短路/.test(s)), 'LDO 判断应包含短路排查');
+	assert.ok(ldo.checks.some(s => /VIN/.test(s) && /VOUT/.test(s)), 'LDO 判断应包含输入/输出电压');
+	assert.ok(ldo.checks.some(s => /0Ω|短路/.test(s)), 'LDO 判断应包含短路排查');
 	// AMS1117 引脚映射：2 脚 VOUT
-	const pin2 = ldo.pins.find((p) => p.number === '2');
+	const pin2 = ldo.pins.find(p => p.number === '2');
 	assert.ok(pin2, '应包含 2 脚');
 	assert.match(pin2.role, /VOUT/);
 	// 排序：数字引脚在前，按编号递增
-	assert.deepEqual(ldo.pins.map((p) => p.number), ['1', '2', '3', '4']);
+	assert.deepEqual(ldo.pins.map(p => p.number), ['1', '2', '3', '4']);
 
 	const can = core.buildDiagnosis(compByDes('U4'));
-	assert.ok(can.checks.some((s) => /60Ω|120Ω/.test(s)), 'CAN 判断应包含终端电阻 60Ω/120Ω');
-	assert.ok(can.checks.some((s) => /2\.5V/.test(s)), 'CAN 判断应包含隐性电平 2.5V');
+	assert.ok(can.checks.some(s => /60Ω|120Ω/.test(s)), 'CAN 判断应包含终端电阻 60Ω/120Ω');
+	assert.ok(can.checks.some(s => /2\.5V/.test(s)), 'CAN 判断应包含隐性电平 2.5V');
 
 	const mcu = core.buildDiagnosis(compByDes('U1'));
-	assert.ok(mcu.checks.some((s) => /复位/.test(s)));
-	assert.ok(mcu.checks.some((s) => /时钟|晶振/.test(s)));
+	assert.ok(mcu.checks.some(s => /复位/.test(s)));
+	assert.ok(mcu.checks.some(s => /时钟|晶振/.test(s)));
 
 	const tvs = core.buildDiagnosis(compByDes('D2'));
-	assert.ok(tvs.checks.some((s) => /击穿|短路/.test(s)), 'TVS 判断应提到击穿短路');
+	assert.ok(tvs.checks.some(s => /击穿|短路/.test(s)), 'TVS 判断应提到击穿短路');
 	assert.ok(tvs.faults.length >= 1);
 
 	const led = core.buildDiagnosis(compByDes('LED1'));
-	assert.ok(led.checks.some((s) => /限流|极性/.test(s)));
+	assert.ok(led.checks.some(s => /限流|极性/.test(s)));
 
 	const r = core.buildDiagnosis(compByDes('R1'));
-	assert.ok(r.checks.some((s) => /压降|阻值/.test(s)));
+	assert.ok(r.checks.some(s => /压降|阻值/.test(s)));
 
 	const unknown = core.buildDiagnosis({ designator: 'ZZ9', name: 'MysteryPart' });
 	assert.match(unknown.partType, /其他/);
@@ -126,9 +126,9 @@ test('T3 整板统计与引脚角色', () => {
 
 	// 引脚角色
 	const u1 = core.buildDiagnosis(compByDes('U1'));
-	const roleOf = (des, n) => u1.pins.find((p) => p.number === n).role;
+	const roleOf = (des, n) => u1.pins.find(p => p.number === n).role;
 	assert.match(roleOf('U1', '8'), /^电源/, 'VDD_3V3 应识别为电源');
-	assert.match(roleOf('U1', '1'), /电源|电源（VBAT）/, 'VBAT 应识别为电源');
+	assert.match(roleOf('U1', '1'), /电源/, 'VBAT 应识别为电源');
 	assert.match(roleOf('U1', '23'), /^地/, 'VSS 应识别为地');
 	assert.match(roleOf('U1', '7'), /复位/, 'NRST 应识别为复位');
 });
@@ -163,20 +163,20 @@ test('T5 构建产物完整性', () => {
 	// 扩展包内的 iframe 不应把演示数据标记带进去
 	const cfg = JSON.parse(fs.readFileSync(path.join(root, 'extension.json'), 'utf-8'));
 	assert.equal(cfg.name, 'pcb-anatomy');
-	assert.ok(cfg.headerMenus.pcb[0].menuItems.some((m) => m.registerFn === 'openAnatomy'));
-	assert.ok(cfg.headerMenus.pcb[0].menuItems.some((m) => m.registerFn === 'inspectSelected'));
+	assert.ok(cfg.headerMenus.pcb[0].menuItems.some(m => m.registerFn === 'openAnatomy'));
+	assert.ok(cfg.headerMenus.pcb[0].menuItems.some(m => m.registerFn === 'inspectSelected'));
 });
 
 test('T6 网络索引与同网络追踪', () => {
 	const idx = core.indexNets(fixture.components);
-	assert.ok(idx['GND'], '应索引到 GND 网络');
-	assert.ok(idx['VCC_5V'], '应索引到 VCC_5V 网络');
+	assert.ok(idx.GND, '应索引到 GND 网络');
+	assert.ok(idx.VCC_5V, '应索引到 VCC_5V 网络');
 	const t = core.traceNet(fixture.components, 'VCC_5V');
 	// VCC_5V 连接：F1.2、L1.2、U2.3(VIN)、U3/U4/U7/U9/BZ1/D2/FB1/C1 等
 	assert.ok(t.compCount >= 8, `VCC_5V 应连接至少 8 个元件，实际 ${t.compCount}`);
 	assert.equal(t.pinCount, t.pins.length);
 	assert.equal(t.comps.length, t.compCount);
-	const has = (des, pin) => t.pins.some((p) => p.designator === des && p.pin === pin);
+	const has = (des, pin) => t.pins.some(p => p.designator === des && p.pin === pin);
 	assert.ok(has('U2', '3'), 'VCC_5V 应包含 U2.3（LDO 输入）');
 	assert.ok(has('F1', '2'), 'VCC_5V 应包含 F1.2（保险输出）');
 	// 每个引脚都带定位信息与分类颜色
@@ -201,16 +201,16 @@ test('T7 测量步骤映射焊盘', () => {
 	// MCU：复位步骤命中 NRST 脚，时钟步骤命中晶振脚
 	const mcu = core.buildDiagnosis(compByDes('U1'));
 	const mm = core.mapStepsToPins(mcu);
-	const resetStep = mm.find((x) => /复位/.test(mcu.checks[x.step]));
+	const resetStep = mm.find(x => /复位/.test(mcu.checks[x.step]));
 	assert.ok(resetStep && resetStep.matched, '复位步骤应匹配到焊盘');
 	assert.ok(resetStep.pins.includes('7'), '复位步骤应包含 NRST 焊盘 #7');
-	const clkStep = mm.find((x) => /晶振/.test(mcu.checks[x.step]));
+	const clkStep = mm.find(x => /晶振/.test(mcu.checks[x.step]));
 	assert.ok(clkStep && clkStep.matched, '时钟步骤应匹配到焊盘');
-	assert.ok(clkStep.nets.some((n) => /OSC|XTAL|CLK|Y1|8MHz/i.test(n)) || clkStep.pins.length > 0);
+	assert.ok(clkStep.nets.some(n => /OSC|XTAL|CLK|Y1|8MHz/i.test(n)) || clkStep.pins.length > 0);
 	// CAN：CANH/CANL 步骤命中差分脚
 	const can = core.buildDiagnosis(compByDes('U4'));
 	const cm = core.mapStepsToPins(can);
-	const canStep = cm.find((x) => /CANH/.test(can.checks[x.step]));
+	const canStep = cm.find(x => /CANH/.test(can.checks[x.step]));
 	assert.ok(canStep && canStep.matched && canStep.pins.length >= 2, 'CANH/CANL 步骤应命中至少 2 个焊盘');
 	// 通用信号元件（保险）：无具体焊盘时 graceful 返回 matched=false
 	const fuse = core.buildDiagnosis(compByDes('F1'));
@@ -221,25 +221,28 @@ test('T7 测量步骤映射焊盘', () => {
 
 test('T8 电源树与上电测量顺序', () => {
 	const tree = core.buildPowerTree(fixture.components);
-	const netOf = (n) => tree.rails.find((r) => r.net === n);
+	const netOf = n => tree.rails.find(r => r.net === n);
 	// 关键电源轨都应被识别
-	const v12 = netOf('VCC_12V'), usb = netOf('USB_5V'), v5 = netOf('VCC_5V'), v33 = netOf('VDD_3V3');
-	assert.ok(v12 && usb && v5 && v33, `应识别 VCC_12V/USB_5V/VCC_5V/VDD_3V3，实际 ${tree.rails.map((r) => r.net).join(',')}`);
+	const v12 = netOf('VCC_12V');
+	const usb = netOf('USB_5V');
+	const v5 = netOf('VCC_5V');
+	const v33 = netOf('VDD_3V3');
+	assert.ok(v12 && usb && v5 && v33, `应识别 VCC_12V/USB_5V/VCC_5V/VDD_3V3，实际 ${tree.rails.map(r => r.net).join(',')}`);
 	// 层级：输入 → 保险/稳压 → 3.3V
 	assert.ok(v12.depth < v33.depth, 'VCC_12V 应早于 VDD_3V3');
 	assert.ok(v5.depth < v33.depth, 'VCC_5V 应早于 VDD_3V3');
 	//  feeders：VDD_3V3 由 U2 AMS1117-3.3 产生
-	assert.ok(v33.feeders.some((f) => f.designator === 'U2' && f.kind === 'ldo'), 'VDD_3V3 应由 U2 LDO 输出');
+	assert.ok(v33.feeders.some(f => f.designator === 'U2' && f.kind === 'ldo'), 'VDD_3V3 应由 U2 LDO 输出');
 	assert.equal(v33.voltage, 3.3, 'VDD_3V3 预期电压应为 3.3V');
 	// VCC_5V 由 U6 的 Buck + 续流电感 L1 推导出，并经过保险 F1
-	assert.ok(v5.feeders.some((f) => f.designator === 'U6' && f.kind === 'dcdc-buck'), 'VCC_5V 应关联 U6 Buck');
-	assert.ok(v5.feeders.some((f) => f.designator === 'F1' && f.kind === 'fuse'), 'VCC_5V 应关联 F1 保险');
+	assert.ok(v5.feeders.some(f => f.designator === 'U6' && f.kind === 'dcdc-buck'), 'VCC_5V 应关联 U6 Buck');
+	assert.ok(v5.feeders.some(f => f.designator === 'F1' && f.kind === 'fuse'), 'VCC_5V 应关联 F1 保险');
 	// 输入口识别：J4 12V / J1 USB_5V
-	assert.ok(v12.sources.some((s) => s.designator === 'J4'));
-	assert.ok(usb.sources.some((s) => s.designator === 'J1'));
+	assert.ok(v12.sources.some(s => s.designator === 'J4'));
+	assert.ok(usb.sources.some(s => s.designator === 'J1'));
 	// 上电步骤：按顺序编号，且 3.3V 排在 5V 之后
 	assert.ok(tree.steps.length >= 4, `至少应有 4 个上电测量步骤，实际 ${tree.steps.length}`);
-	const names = tree.steps.map((s) => s.net);
+	const names = tree.steps.map(s => s.net);
 	assert.ok(names.indexOf('VCC_5V') < names.indexOf('VDD_3V3'), '5V 应先于 3.3V 测量');
 	assert.ok(names.indexOf('USB_5V') < names.indexOf('VDD_3V3'));
 	tree.steps.forEach((s, i) => {
@@ -279,7 +282,7 @@ test('T10 ESD 保护阵列不被误判为 LDO，型号电压解析不误读', ()
 	assert.equal(usb.catId, 'protection');
 	// 其他常见 ESD/TVS 阵列
 	for (const nm of ['SRV05-4', 'PESD5V0S1UL', 'TPD4E05U06', 'NUP2105LT1G', 'SP0503BAHT']) {
-		assert.equal(core.classifyComponent({ designator: 'U9', name: nm, props: {} }).catId, 'protection', nm + ' 应归为保护');
+		assert.equal(core.classifyComponent({ designator: 'U9', name: nm, props: {} }).catId, 'protection', `${nm} 应归为保护`);
 	}
 	// 电源 IC 仍然正常识别
 	assert.equal(core.classifyComponent({ designator: 'U4', name: 'AMS1117-3.3', props: {} }).ruleId, 'ldo');
@@ -296,8 +299,8 @@ test('T10 ESD 保护阵列不被误判为 LDO，型号电压解析不误读', ()
 		{ designator: 'U5', name: 'USBLC6-2SC6', pins: [{ number: '1', net: 'USB_DN' }, { number: '2', net: 'GND' }, { number: '3', net: 'USB_DP' }, { number: '4', net: 'USB_DP' }, { number: '5', net: 'USB_VBUS' }, { number: '6', net: 'USB_DN' }] },
 	];
 	const tree = core.buildPowerTree(comps);
-	assert.ok(!tree.rails.some((r) => /USB_DN|USB_DP/.test(r.net)), 'USB_DN/USB_DP 不应成为电源轨');
-	assert.ok(!tree.steps.some((s) => /USB_DN|USB_DP/.test(s.text || s.rail || '')), '上电步骤不应出现 USB 差分线');
+	assert.ok(!tree.rails.some(r => /USB_DN|USB_DP/.test(r.net)), 'USB_DN/USB_DP 不应成为电源轨');
+	assert.ok(!tree.steps.some(s => /USB_DN|USB_DP/.test(s.text || s.rail || '')), '上电步骤不应出现 USB 差分线');
 });
 
 test('T11 保险丝方向按输入口/网络名判断，不按引脚顺序', () => {
@@ -308,11 +311,11 @@ test('T11 保险丝方向按输入口/网络名判断，不按引脚顺序', () 
 		{ designator: 'U4', name: 'LM358', pins: [{ number: '1', net: 'VCC_5V' }, { number: '2', net: 'GND' }] },
 	];
 	const tree = core.buildPowerTree(comps);
-	const usb = tree.rails.find((r) => r.net === 'USB_5V');
-	const v5 = tree.rails.find((r) => r.net === 'VCC_5V');
-	assert.ok(usb && v5, `应识别 USB_5V 与 VCC_5V，实际 ${tree.rails.map((r) => r.net).join(',')}`);
-	assert.ok(!usb.feeders.some((f) => f.kind === 'fuse'), 'USB_5V 是输入口侧，不应被 F1 供电');
-	assert.ok(v5.feeders.some((f) => f.designator === 'F1' && f.from === 'USB_5V'), 'VCC_5V 应由 F1 从 USB_5V 供电');
+	const usb = tree.rails.find(r => r.net === 'USB_5V');
+	const v5 = tree.rails.find(r => r.net === 'VCC_5V');
+	assert.ok(usb && v5, `应识别 USB_5V 与 VCC_5V，实际 ${tree.rails.map(r => r.net).join(',')}`);
+	assert.ok(!usb.feeders.some(f => f.kind === 'fuse'), 'USB_5V 是输入口侧，不应被 F1 供电');
+	assert.ok(v5.feeders.some(f => f.designator === 'F1' && f.from === 'USB_5V'), 'VCC_5V 应由 F1 从 USB_5V 供电');
 	assert.ok(usb.depth < v5.depth, `输入口层级应早于保险后级（USB_5V=${usb.depth}, VCC_5V=${v5.depth}）`);
 });
 
@@ -327,9 +330,9 @@ test('T12 走 inductor-generic 兜底的电感也能推导 Buck 输出', () => {
 	const cls = core.classifyComponent({ designator: 'FL1', name: '10uH', props: {} });
 	assert.equal(cls.ruleId, 'inductor-generic', 'FL1 应走 inductor-generic 兜底规则');
 	const tree = core.buildPowerTree(comps);
-	const rail = tree.rails.find((r) => r.net === 'RAIL_5V');
-	assert.ok(rail, `应识别 RAIL_5V，实际 ${tree.rails.map((r) => r.net).join(',')}`);
-	assert.ok(rail.feeders.some((f) => f.designator === 'U1' && f.kind === 'dcdc-buck'), 'RAIL_5V 应关联 U1 Buck（经 FL1 电感）');
+	const rail = tree.rails.find(r => r.net === 'RAIL_5V');
+	assert.ok(rail, `应识别 RAIL_5V，实际 ${tree.rails.map(r => r.net).join(',')}`);
+	assert.ok(rail.feeders.some(f => f.designator === 'U1' && f.kind === 'dcdc-buck'), 'RAIL_5V 应关联 U1 Buck（经 FL1 电感）');
 });
 
 test('T13 整板诊断报告：含电源树、逐件清单、已测勾选与备注', () => {
@@ -496,4 +499,30 @@ test('T19 报告置顶异常元件，且列表只算一次 analyzeBoard', () => 
 	const snapAt = tpl.indexOf('function progressSnapshot()');
 	const snapBody = tpl.slice(snapAt, snapAt + 500);
 	assert.match(snapBody, /flag: r\.flag \|\| 0/, 'progressSnapshot 应带上 flag，否则报告里的异常汇总永远为空');
+});
+
+test('T20 v1.1.5：报告文件名带秒、写入「文档/PCB解剖台」子目录、迁移后清掉裸键', () => {
+	const tpl = fs.readFileSync(path.join(root, 'src/iframe-template.html'), 'utf-8');
+	const ext = fs.readFileSync(path.join(root, 'iframe/index.html'), 'utf-8');
+	// 1) 文件名精确到秒，避免同一分钟内两次导出互相覆盖
+	assert.match(tpl, /p\(d\.getHours\(\)\) \+ p\(d\.getMinutes\(\)\) \+ p\(d\.getSeconds\(\)/, 'stamp() 文件名应包含秒');
+	// 2) 优先写入子目录，失败退回文档根目录
+	assert.match(tpl, /var REPORT_SUBDIR = 'PCB解剖台'/, '应定义报告子目录名');
+	const saveAt = tpl.indexOf('async function saveToDocuments');
+	const saveBody = tpl.slice(saveAt, saveAt + 2600);
+	const subAt = saveBody.indexOf('base + REPORT_SUBDIR + sep + name');
+	const rootAt = saveBody.indexOf('var uri = base + name');
+	assert.ok(subAt > 0 && rootAt > subAt, '应先试子目录，失败再退回文档根目录');
+	// 3) 迁移：认领当前板后删除其余裸键，并清掉 v1 老键
+	const adoptAt = tpl.indexOf('function adoptLegacyBoard()');
+	const adoptBody = tpl.slice(adoptAt, adoptAt + 1400);
+	assert.match(adoptBody, /indexOf\('::'\) < 0/, '应识别裸键（无工程前缀）');
+	assert.match(adoptBody, /delete bs\[k\]/, '迁移应删除其余裸键');
+	const v1At = tpl.indexOf('async function adoptV1Store()');
+	const v1Body = tpl.slice(v1At, v1At + 1600);
+	assert.match(v1Body, /removeItem\(LS_KEY_V1\)/, '迁移完成后应清掉 localStorage 里的 v1 老键');
+	assert.match(v1Body, /setExtensionUserConfig\(LS_KEY_V1, ''\)/, '迁移完成后应清掉 sys_Storage 里的 v1 老键');
+	// 4) 构建产物里也包含以上改动与版本号
+	assert.match(ext, /var REPORT_SUBDIR = 'PCB解剖台'/);
+	assert.match(ext, /var ANATOMY_VERSION = '1\.1\.5'/, '构建产物应注入 1.1.5');
 });

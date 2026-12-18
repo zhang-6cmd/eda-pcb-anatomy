@@ -1,5 +1,17 @@
 # 更新记录
 
+## 1.1.5（2026-12-18）
+
+导出细节收口、迁移更干净、lint 绿灯：
+
+- **报告文件名精确到秒**：`stamp()` 由 `YYYYMMDD-HHMM` 改为 `YYYYMMDD-HHMMSS`，同一分钟内连导「精简」与「全量」不再互相覆盖。
+- **报告写入「文档\PCB解剖台\」子目录**：`saveToDocuments()` 优先写入 `文档\PCB解剖台\<文件名>`（接口不保证自动建目录，子目录写入失败自动退回「文档」根目录并在状态栏说明）；导出成功提示按 md/png 是否同目录给出实际路径。
+- **v1 老进度迁移后清掉裸键**：`adoptLegacyBoard()` 认领同名裸键到当前「工程::板名」后，删除其余所有裸键（无 `::` 工程前缀）；`adoptV1Store()` 迁移完成后同时清空 localStorage 与 `sys_Storage` 中的 `pcb_anatomy_progress_v1` 老键，防止旧数据被反复并回、别的工程同名板被误认领。
+- **ESLint 配置对齐项目风格**：`eslint.config.mjs` 为 ES5 规则库（`src/anatomy-core.js`）关闭 `no-var`/`vars-on-top`/`prefer-template` 等只针对现代语法的风格规则与 regexp 风格规则，保留真实问题检查；忽略测试夹具与构建产物（`iframe/`、`demo/`、`tests/fixtures/`）；测试文件允许 `node:test` 与 `new Function` 加载规则库。`npm run lint` 从 1270 条错误降到 **0**。
+- **清理真实的未使用变量**：去掉 `buildDiagnosis` 的无用 `options` 参数与 `buildPowerTree`/报告生成里的 3 个未使用局部变量。
+- **测试**：新增 T20（文件名带秒、子目录优先与根目录兜底、裸键清理与 v1 老键清空、构建产物版本 1.1.5），`npm test` 20/20 通过。
+- 构建产物 `build/dist/pcb-anatomy_v1.1.5.eext`。
+
 ## 1.1.4（2026-12-18）
 
 1.1.2 的查漏补缺（代码同源，仅这一版做了产物与文档收口）：

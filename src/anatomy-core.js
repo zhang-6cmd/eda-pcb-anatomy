@@ -726,9 +726,8 @@
 	/**
 	 * 生成单个元件的完整解剖信息（作用 + 辅助判断 + 常见故障 + 引脚）
 	 */
-	function buildDiagnosis(comp, options) {
+	function buildDiagnosis(comp) {
 		comp = comp || {};
-		options = options || {};
 		var rule = findRule(comp);
 		var cat = CAT_MAP[rule.cat] || CAT_MAP.other;
 		var rawPins = Array.isArray(comp.pins) ? comp.pins : [];
@@ -1080,7 +1079,6 @@
 			}
 		}
 		for (i = 0; i < list.length; i++) {
-			var c = list[i] || {};
 			var d = diags[i], cls = classes[i];
 			var rid = cls.ruleId;
 			if (isInductorRule(rid) || rid === 'fuse') continue;
@@ -1183,7 +1181,6 @@
 		}
 		// 保护器件、连接器、负载
 		for (i = 0; i < list.length; i++) {
-			var cc = list[i] || {};
 			var dd = diags[i], cl = classes[i];
 			if (cl.ruleId === 'ldo' || cl.ruleId === 'dcdc-buck' || cl.ruleId === 'charge' || cl.ruleId === 'fuse' || isInductorRule(cl.ruleId)) continue;
 			var nn = pinNets(dd);
@@ -1417,7 +1414,7 @@
 		var listed = 0;
 		for (i = 0; i < briefOrder.length; i++) {
 			var idx = briefOrder[i];
-			var d = diags[idx], cls = classes[idx];
+			var d = diags[idx];
 			var doneList = doneSteps(d.designator);
 			var rec = recOf(d.designator);
 			var memo = (rec && rec.note) || '';

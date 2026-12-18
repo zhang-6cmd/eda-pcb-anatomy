@@ -8,10 +8,11 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
+import process from 'node:process';
 import { fileURLToPath } from 'node:url';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const read = (p) => fs.readFileSync(path.join(root, p), 'utf-8');
+const read = p => fs.readFileSync(path.join(root, p), 'utf-8');
 
 const template = read('src/iframe-template.html');
 const core = read('src/anatomy-core.js');
@@ -39,15 +40,16 @@ if (core.includes('</script')) {
 }
 
 const noDemo = '/* 嘉立创EDA扩展环境：没有离线演示数据，由 eda API 读取当前 PCB */';
-const fill = (html) =>
-	html
+function fill(html) {
+	return html
 		.replace('/*__ANATOMY_CORE__*/', () => core)
 		.replace(/__ANATOMY_VERSION__/g, () => VERSION);
+}
 
 const extHtml = fill(template).replace('/*__DEMO_DATA__*/', () => noDemo);
 
 const demoJson = JSON.stringify(demo);
-const demoScript = 'window.__ANATOMY_DEMO__ = ' + demoJson.replace(/</g, '\\u003c') + ';';
+const demoScript = `window.__ANATOMY_DEMO__ = ${demoJson.replace(/</g, '\\u003c')};`;
 const demoHtml = fill(template).replace('/*__DEMO_DATA__*/', () => demoScript);
 
 fs.mkdirSync(path.join(root, 'iframe'), { recursive: true });

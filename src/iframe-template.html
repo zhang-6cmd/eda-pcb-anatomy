@@ -463,7 +463,9 @@
 			if (!state.store.boards) state.store.boards = {};
 			await adoptV1Store();
 		}
-		// v1.1.1 用的是 pcb_anatomy_progress_v1（key 只有板名）：升级到 v2 时把老进度并进来
+		// v1.1.1 用的是 pcb_anatomy_progress_v1（key 只有板名）：升级到 v2 时把老进度并进来；
+		// 认领当前板后把其余裸键（无工程前缀）清干净，避免以后别的工程同名板被误认领；
+		// 迁移完成即清掉 v1 老键，防止旧数据被反复并回来。
 		var LS_KEY_V1 = 'pcb_anatomy_progress_v1';
 		async function adoptV1Store() {
 			var olds = [];
@@ -478,19 +480,19 @@
 					if (ro) olds.push(ro);
 				} catch (e) {}
 			}
-			if (!olds.length) return;
-			var merged = false;
+			if (!olds.length) { adoptLegacyBoard(); return; }
 			for (var i = 0; i < olds.length; i++) {
 				var bs = olds[i].boards || {};
 				for (var k in bs) {
 					if (state.store.boards[k]) continue;
 					state.store.boards[k] = bs[k];
-					merged = true;
 				}
 			}
-			if (merged) {
-				adoptLegacyBoard();
-				flushStore();
+			adoptLegacyBoard();
+			flushStore();
+			try { window.localStorage.removeItem(LS_KEY_V1); } catch (e) {}
+			if (state.edaOk) {
+				try { await eda.sys_Storage.setExtensionUserConfig(LS_KEY_V1, ''); } catch (e) {}
 			}
 		}
 		function boardRec(create) {
@@ -505,20 +507,29 @@
 			if (!b.comps) b.comps = {};
 			return b;
 		}
-		// 迁移 v1.1.1 的老键（只有板名）：把同名板数据认领到新键「工程::板名」下，避免升级后进度看着丢了
+		// 迁移 v1.1.1 的老键（只有板名）：把同名板数据认领到新键「工程::板名」下，避免升级后进度看着丢了；
+		// 认领完（或不匹配）的裸键一律删掉——裸键分不清属于哪个工程，留着会让以后同名板误认领。
 		function adoptLegacyBoard() {
 			try {
 				var bs = state.store && state.store.boards;
-				if (!bs || !state.boardKey || bs[state.boardKey]) return;
-				var legacy = String(state.boardKey).split('::').pop();
-				if (!legacy || legacy === state.boardKey || !bs[legacy]) return;
-				var b = bs[legacy];
-				if (b && b.comps) {
-					b.ts = Date.now();
-					bs[state.boardKey] = b;
-					delete bs[legacy];
-					saveStore();
+				if (!bs || !state.boardKey) return;
+				var cur = state.boardKey;
+				var bare = String(cur).split('::').pop();
+				var changed = false;
+				if (bare && bare !== cur && bs[bare]) {
+					if (!bs[cur] && bs[bare].comps) {
+						bs[bare].ts = Date.now();
+						bs[cur] = bs[bare];
+						changed = true;
+					}
+					delete bs[bare];
+					changed = true;
 				}
+				for (var k in bs) {
+					if (k === cur) continue;
+					if (String(k).indexOf('::') < 0) { delete bs[k]; changed = true; }
+				}
+				if (changed) saveStore();
 			} catch (e) {}
 		}
 		function compRec(c, create) {
@@ -1787,11 +1798,13 @@
 		function stamp(ext) {
 			var d = new Date(), p = function (n) { return (n < 10 ? '0' : '') + n; };
 			var base = String($('boardName').textContent || 'PCB').replace(/[\\/:*?"<>|\s]+/g, '_').slice(0, 40) || 'PCB';
-			return '诊断报告_' + base + '_' + d.getFullYear() + p(d.getMonth() + 1) + p(d.getDate()) + '-' + p(d.getHours()) + p(d.getMinutes()) + '.' + ext;
+			return '诊断报告_' + base + '_' + d.getFullYear() + p(d.getMonth() + 1) + p(d.getDate()) + '-' + p(d.getHours()) + p(d.getMinutes()) + p(d.getSeconds()) + '.' + ext;
 		}
 		// 静默写盘：getDocumentsPath() + saveFileToFileSystem()，不弹系统保存框
-		// 返回 'doc'（已写入文档目录，路径记在 lastSavePath）或 ''（失败，原因记在 lastSaveErr）
+		// 优先写进「文档/PCB解剖台/」子目录（接口不保证自动建目录，失败则退回文档根目录）；
+		// 返回 'doc'（已写入，路径记在 lastSavePath）或 ''（失败，原因记在 lastSaveErr）
 		var lastSavePath = '';
+		var REPORT_SUBDIR = 'PCB解剖台';
 		async function saveToDocuments(name, blob) {
 			lastSavePath = '';
 			if (!state.edaOk) return '';
@@ -1804,11 +1817,21 @@
 				var dir = await fs.getDocumentsPath();
 				if (!dir) { lastSaveErr = 'getDocumentsPath 返回空'; return ''; }
 				var sep = dir.indexOf('\\') >= 0 ? '\\' : '/';
-				var uri = /[\\/]$/.test(dir) ? dir + name : dir + sep + name;
+				var base = /[\\/]$/.test(dir) ? dir : dir + sep;
 				var f = null;
 				try { f = new File([blob], name, { type: blob.type || 'application/octet-stream' }); } catch (e) { f = null; }
+				var subErr = '';
+				try {
+					var subUri = base + REPORT_SUBDIR + sep + name;
+					var okSub = await fs.saveFileToFileSystem(subUri, f || blob, name, true);
+					if (okSub) { lastSavePath = subUri; return 'doc'; }
+					subErr = '子目录写入返回 false';
+				} catch (eSub) {
+					subErr = '子目录写入失败：' + (eSub && eSub.message ? eSub.message : String(eSub));
+				}
+				var uri = base + name;
 				var ok = await fs.saveFileToFileSystem(uri, f || blob, name, true);
-				if (!ok) { lastSaveErr = 'saveFileToFileSystem 返回 false'; return ''; }
+				if (!ok) { lastSaveErr = subErr + ' ｜根目录写入返回 false'; return ''; }
 				lastSavePath = uri;
 				return 'doc';
 			} catch (e) {
@@ -1887,8 +1910,11 @@
 				}
 				lastSaveErr = '';
 				if (pngPath) {
+					var mdDir = mdPath.slice(0, mdPath.lastIndexOf(mdName));
+					var pngDir = pngPath.slice(0, pngPath.lastIndexOf(pngName));
+					var sameDir = mdDir === pngDir;
 					setStatus('● 已导出诊断报告 · ' + modeTxt, 'ok',
-						mdPath + '　＋　' + pngName + '（同目录）· 整板已测 ' + pg.done + '/' + pg.total);
+						mdPath + '　＋　' + (sameDir ? pngName + '（同目录）' : pngPath) + '· 整板已测 ' + pg.done + '/' + pg.total);
 				} else {
 					// 报告已落盘，只有板图没写进去 → 不能报「保存失败」
 					setStatus('● 报告已保存，板图未写入', 'ok',

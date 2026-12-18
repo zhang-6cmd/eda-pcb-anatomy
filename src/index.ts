@@ -21,7 +21,8 @@ function openPanel(): void {
 			maximizeButton: true,
 			minimizeButton: true,
 		});
-	} catch (err) {
+	}
+	catch (err) {
 		eda.sys_Dialog.showInformationMessage(
 			`打开 PCB 解剖台失败：${err instanceof Error ? err.message : String(err)}\n请确认当前处于 PCB 编辑页面，且扩展已正确安装。`,
 			'PCB 解剖台',
@@ -49,7 +50,8 @@ export async function inspectSelected(): Promise<void> {
 				}
 			}
 		}
-	} catch {
+	}
+	catch {
 		// 忽略：下方统一提示
 	}
 
@@ -63,7 +65,8 @@ export async function inspectSelected(): Promise<void> {
 
 	try {
 		await eda.sys_Storage.setExtensionUserConfig(FOCUS_KEY, designator);
-	} catch {
+	}
+	catch {
 		// 存储失败不影响打开面板，用户可在面板里手动点选
 	}
 	openPanel();
@@ -72,14 +75,14 @@ export async function inspectSelected(): Promise<void> {
 /** 菜单：关于 */
 export function about(): void {
 	eda.sys_Dialog.showInformationMessage(
-		`PCB 解剖台 · 元件作用助手 v${extensionConfig.version}\n\n` +
-			'在 PCB 编辑器中图形化查看元件分布；点选元件即在画布中高亮定位，并显示：\n' +
-			'· 它在电路里的作用\n' +
-			'· 辅助判断：断电/上电怎么测、正常值范围\n' +
-			'· 常见故障与排查方向\n' +
-			'· 引脚与网络对照表\n\n' +
-			'所有规则均内置、离线可用；判断要点为通用工程经验，具体以器件手册与实测为准。\n' +
-			'出品：至境 ZhiJing',
+		`PCB 解剖台 · 元件作用助手 v${extensionConfig.version}\n\n`
+		+ '在 PCB 编辑器中图形化查看元件分布；点选元件即在画布中高亮定位，并显示：\n'
+		+ '· 它在电路里的作用\n'
+		+ '· 辅助判断：断电/上电怎么测、正常值范围\n'
+		+ '· 常见故障与排查方向\n'
+		+ '· 引脚与网络对照表\n\n'
+		+ '所有规则均内置、离线可用；判断要点为通用工程经验，具体以器件手册与实测为准。\n'
+		+ '出品：至境 ZhiJing',
 		'关于 PCB 解剖台',
 	);
 }
