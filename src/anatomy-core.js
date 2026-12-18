@@ -1003,6 +1003,29 @@
 
 	function fmtVolt(v) { return (Math.round(v * 100) / 100) + 'V'; }
 
+	// 电感规则：PART_RULES 的 inductor 与 PREFIX_RULES 兜底的 inductor-generic 视为同一类
+	function isInductorRule(ruleId) {
+		return ruleId === 'inductor' || ruleId === 'inductor-generic';
+	}
+
+	// 保险丝方向打分：连接器输入口 > 网络名（VIN/VBUS/USB/DCIN…）> 引脚顺序
+	// 返回 { inNet, outNet }；引脚顺序反了也不会把层级倒挂
+	function inputScoreOf(net, inputNets) {
+		if (!net) return 0;
+		var s = 0;
+		if (inputNets && inputNets[net]) s += 5;
+		if (/^(VIN|VBUS|V_BUS|DCIN|DC_IN|USB|ADAPTER|PWR_IN|V_IN)/i.test(net)) s += 4;
+		if (/(^|_)(VIN|VBUS|USB|DCIN|ADAPTER|PWRIN)($|_|\d)/i.test(net)) s += 2;
+		if (/^(VOUT|VSYS|VCC|VDD|SYS|OUT)/i.test(net)) s -= 3;
+		if (/(^|_)(VOUT|VCC|VDD|VSYS|SYS)($|_|\d)/i.test(net)) s -= 2;
+		return s;
+	}
+	function fuseDirection(netA, netB, inputNets) {
+		var sA = inputScoreOf(netA, inputNets), sB = inputScoreOf(netB, inputNets);
+		if (sB > sA) return { inNet: netB, outNet: netA };
+		return { inNet: netA, outNet: netB };
+	}
+
 	function buildPowerTree(components) {
 		var list = Array.isArray(components) ? components : [];
 		var i, j;
@@ -1032,33 +1055,37 @@
 		}
 		var regs = [];    // 稳压/转换器
 		var fuses = [];   // 保险/自恢复保险
-		var protByNet = {}; // net -> [designator 标签]
 		var inductors = []; // {designator, a, b}
-		// 预扫描：先收集电感和保险，保证稳压器解析 SW 节点时能找到续流电感
+		var inputNets = {}; // 连接器引出的电源网络（判定保险丝方向用）
+		// 预扫描 1：先收集连接器引出的电源网络，作为“谁在上游”的判断依据
 		for (i = 0; i < list.length; i++) {
-			var pc = list[i] || {};
+			var icls = classes[i];
+			if (icls.ruleId !== 'connector' && icls.ruleId !== 'connector-generic') continue;
+			var icn = pinNets(diags[i]);
+			for (j = 0; j < icn.length; j++) if (isPowerNetName(icn[j])) inputNets[icn[j]] = true;
+		}
+		// 预扫描 2：电感 / 保险，保证稳压器解析 SW 节点时能找到续流电感
+		// 保险方向不按引脚顺序硬取，先用「连接器输入口 → 网络名」定方向，避免脚号反了层级倒挂
+		for (i = 0; i < list.length; i++) {
 			var pd = diags[i], pcls = classes[i];
-			if (pcls.ruleId === 'inductor') {
+			if (isInductorRule(pcls.ruleId)) {
 				var pn2 = pinNets(pd);
 				if (pn2.length >= 2) inductors.push({ designator: pd.designator, a: pn2[0], b: pn2[1] });
 			} else if (pcls.ruleId === 'fuse') {
 				var pn3 = pinNets(pd);
-				if (pn3.length >= 2) fuses.push({ designator: pd.designator, label: pd.partType, inNet: pn3[0], outNet: pn3[1] });
+				if (pn3.length >= 2) {
+					var fdir = fuseDirection(pn3[0], pn3[1], inputNets);
+					fuses.push({ designator: pd.designator, label: pd.partType, inNet: fdir.inNet, outNet: fdir.outNet });
+				}
 			}
 		}
 		for (i = 0; i < list.length; i++) {
 			var c = list[i] || {};
 			var d = diags[i], cls = classes[i];
 			var rid = cls.ruleId;
-			if (rid === 'inductor' || rid === 'fuse') continue;
-			if (rid === 'tvs-zener' || rid === 'varistor' || rid === 'diode-schottky-rect') {
-				var pn = pinNets(d);
-				for (j = 0; j < pn.length; j++) {
-					if (!protByNet[pn[j]]) protByNet[pn[j]] = [];
-					if (pn[j] && rid === 'tvs-zener') protByNet[pn[j]].push(d.designator + ' ' + d.partType);
-				}
-				if (rid === 'tvs-zener' || rid === 'varistor') continue;
-			}
+			if (isInductorRule(rid) || rid === 'fuse') continue;
+			// 保护器件（TVS/压敏）归「保护器件、连接器、负载」环节统一处理
+			if (rid === 'tvs-zener' || rid === 'varistor') continue;
 			if (rid !== 'ldo' && rid !== 'dcdc-buck' && rid !== 'charge') continue;
 			// 稳压/充电 IC 只认 IC 位号前缀（U/IC/VR/REG/PS…），避免电阻等被误当稳压器
 			var rp = prefixOf(d.designator);
@@ -1149,16 +1176,16 @@
 		for (i = 0; i < fuses.length; i++) {
 			var f = fuses[i];
 			if (!isPowerNetName(f.inNet) && !isPowerNetName(f.outNet)) continue;
-			var fi = ensureRail(f.inNet), fo = ensureRail(f.outNet);
+			ensureRail(f.inNet);
+			var fo = ensureRail(f.outNet);
 			fo.feeders.push({ designator: f.designator, kind: 'fuse', label: f.label, from: f.inNet, voltageText: '' });
-			fi.net = fi.net;
 			fuseEdges.push({ from: f.inNet, to: f.outNet, designator: f.designator, label: f.label });
 		}
 		// 保护器件、连接器、负载
 		for (i = 0; i < list.length; i++) {
 			var cc = list[i] || {};
 			var dd = diags[i], cl = classes[i];
-			if (cl.ruleId === 'ldo' || cl.ruleId === 'dcdc-buck' || cl.ruleId === 'charge' || cl.ruleId === 'fuse' || cl.ruleId === 'inductor') continue;
+			if (cl.ruleId === 'ldo' || cl.ruleId === 'dcdc-buck' || cl.ruleId === 'charge' || cl.ruleId === 'fuse' || isInductorRule(cl.ruleId)) continue;
 			var nn = pinNets(dd);
 			for (j = 0; j < nn.length; j++) {
 				var netName = nn[j];
@@ -1247,6 +1274,160 @@
 		return { rails: rails, steps: steps, regs: regs, warnings: warnings };
 	}
 
+	// ------------------------------------------------------------------
+	// 整板诊断报告（Markdown 维修工单）：含已测进度、维修备注、电源树与板图文件名
+	// opts = { boardName, generatedAt, progress:{设计位号:{steps:{步号:1}, note:''}}, imageName, version }
+	// ------------------------------------------------------------------
+	function catOrderIndex(catId) {
+		for (var i = 0; i < CATEGORIES.length; i++) if (CATEGORIES[i].id === catId) return i;
+		return 99;
+	}
+	function cutText(s, n) {
+		s = String(s === undefined || s === null ? '' : s).replace(/\s+/g, ' ').trim();
+		return s.length > n ? s.slice(0, n - 1) + '…' : s;
+	}
+	function fmtDateTime(d) {
+		function p(n) { return (n < 10 ? '0' : '') + n; }
+		return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) + ' ' + p(d.getHours()) + ':' + p(d.getMinutes());
+	}
+
+	function buildReport(components, opts) {
+		opts = opts || {};
+		var list = Array.isArray(components) ? components : [];
+		var boardName = String(opts.boardName || '当前 PCB');
+		var when = opts.generatedAt instanceof Date ? opts.generatedAt : new Date();
+		var progress = opts.progress || {};
+		var imageName = String(opts.imageName || '');
+		var version = String(opts.version || '1.1.1');
+		var a = analyzeBoard(list);
+		var tree = buildPowerTree(list);
+		var diags = [], classes = [], i, j;
+		for (i = 0; i < list.length; i++) {
+			diags.push(buildDiagnosis(list[i]));
+			classes.push(classifyComponent(list[i]));
+		}
+		var order = [];
+		for (i = 0; i < list.length; i++) order.push(i);
+		order.sort(function (x, y) {
+			var ix = catOrderIndex(classes[x].catId), iy = catOrderIndex(classes[y].catId);
+			if (ix !== iy) return ix - iy;
+			var dx = String(diags[x].designator || ''), dy = String(diags[y].designator || '');
+			var nx = parseInt(dx.replace(/\D+/g, ''), 10), ny = parseInt(dy.replace(/\D+/g, ''), 10);
+			if (isNaN(nx)) nx = 99999;
+			if (isNaN(ny)) ny = 99999;
+			return nx - ny || dx.localeCompare(dy);
+		});
+		function recOf(des) {
+			var r = progress[des];
+			return r && typeof r === 'object' ? r : null;
+		}
+		function doneSteps(des) {
+			var r = recOf(des), out = [];
+			if (r && r.steps) for (var k in r.steps) if (r.steps[k]) out.push(parseInt(k, 10));
+			out.sort(function (x, y) { return x - y; });
+			return out;
+		}
+		var doneTotal = 0, allTotal = 0, touched = 0;
+		for (i = 0; i < diags.length; i++) {
+			allTotal += diags[i].checks.length;
+			var dn = doneSteps(diags[i].designator).length;
+			if (dn) { doneTotal += dn; touched++; }
+		}
+
+		var L = [];
+		L.push('# PCB 诊断报告 · ' + boardName);
+		L.push('');
+		L.push('> 生成时间：' + fmtDateTime(when) + '　工具：PCB 解剖台 · 元件作用助手 v' + version + '（嘉立创EDA 专业版插件）');
+		L.push('');
+		L.push('- 元件：**' + a.total + '** 个　网络：**' + a.netCount + '** 条　类别：**' + a.groups.length + '** 类');
+		L.push('- 排查进度：**已确认 ' + doneTotal + ' / ' + allTotal + '** 步（涉及 ' + touched + ' 个元件）');
+		L.push('- 适用：断电电阻/二极管档测量 + 上电电压测量；结论以器件手册与实测为准。');
+		L.push('');
+
+		// 1. 电源树
+		L.push('## 1. 电源树与上电测量顺序');
+		L.push('');
+		if (tree.warnings.length) {
+			for (i = 0; i < tree.warnings.length; i++) L.push('> ⚠ ' + tree.warnings[i]);
+			L.push('');
+		}
+		if (tree.steps.length) {
+			L.push('| 步 | 电源网络 | 预期电压 | 定位元件 | 测量要点 |');
+			L.push('|---|---|---|---|---|');
+			for (i = 0; i < tree.steps.length; i++) {
+				var st = tree.steps[i];
+				L.push('| ' + st.step + ' | ' + st.net + ' | ' + String(st.voltageText || '').replace(/\|/g, '/') + ' | ' + (st.designator || '—') + ' | ' + cutText(st.text, 90).replace(/\|/g, '/') + ' |');
+			}
+			L.push('');
+		} else {
+			L.push('未识别到电源网络（VCC/VDD/3V3/5V 等），请按原理图手工确认上电顺序。');
+			L.push('');
+		}
+		if (tree.rails.length) {
+			L.push('### 电源网络明细');
+			L.push('');
+			for (i = 0; i < tree.rails.length; i++) {
+				var rl = tree.rails[i];
+				var vTxt = rl.voltage !== null ? '≈ ' + fmtVolt(rl.voltage) : '电压未知';
+				L.push('- **' + rl.net + '**（第 ' + (rl.depth + 1) + ' 级，' + vTxt + '）');
+				if (rl.sources.length) L.push('  - 输入口：' + rl.sources.map(function (s0) { return s0.designator; }).join(' / '));
+				if (rl.protections.length) L.push('  - 保护器件：' + rl.protections.map(function (s0) { return s0.designator + ' ' + s0.label; }).join('；'));
+				if (rl.feeders.length) L.push('  - 来自：' + rl.feeders.map(function (fd) { return fd.designator + ' ' + fd.label + (fd.from ? '（' + fd.from + ' → ' + rl.net + '）' : ''); }).join('；'));
+				if (rl.loads.length) L.push('  - 负载：' + rl.loads.slice(0, 10).map(function (l0) { return l0.designator; }).join(' ') + (rl.loads.length > 10 ? ' 等 ' + rl.loads.length + ' 个' : ''));
+			}
+			L.push('');
+		}
+
+		// 2. 逐元件排查清单
+		L.push('## 2. 逐元件排查清单');
+		L.push('');
+		for (i = 0; i < order.length; i++) {
+			var idx = order[i];
+			var d = diags[idx], cls = classes[idx];
+			var doneList = doneSteps(d.designator);
+			var memo = (recOf(d.designator) && recOf(d.designator).note) || '';
+			L.push('### ' + (d.designator || '(无位号)') + ' · ' + (d.name || '无型号') + '（' + d.catLabel + ' · ' + d.partType + '）');
+			L.push('');
+			L.push('- 作用：' + cutText(d.purpose, 160));
+			L.push('- 进度：' + doneList.length + ' / ' + d.checks.length + ' 步已测');
+			if (d.checks.length) {
+				var stepMap = mapStepsToPins(d);
+				for (j = 0; j < d.checks.length; j++) {
+					var sm = stepMap[j] || {};
+					var hint = sm.matched && sm.pins && sm.pins.length ? '　→ 焊盘 #' + sm.pins.join(' #') : '';
+					L.push('- [' + (doneList.indexOf(j) >= 0 ? 'x' : ' ') + '] ' + (j + 1) + '. ' + cutText(d.checks[j], 200) + hint);
+				}
+			}
+			if (memo) L.push('- 维修备注：' + cutText(memo, 400));
+			if (d.faults && d.faults.length) L.push('- 常见故障：' + d.faults.slice(0, 4).map(function (f0) { return cutText(f0, 60); }).join('；'));
+			L.push('');
+		}
+
+		// 3. 全板作用速查
+		L.push('## 3. 全板作用速查');
+		L.push('');
+		L.push('| 位号 | 型号 | 类别 | 作用 |');
+		L.push('|---|---|---|---|');
+		for (i = 0; i < order.length; i++) {
+			var d3 = diags[order[i]];
+			L.push('| ' + (d3.designator || '—') + ' | ' + (d3.name || d3.partType || '—') + ' | ' + d3.catLabel + ' | ' + cutText(d3.purpose, 60).replace(/\|/g, '/') + ' |');
+		}
+		L.push('');
+
+		// 4. 板图
+		if (imageName) {
+			L.push('## 4. 板图快照');
+			L.push('');
+			L.push('![' + boardName + ' 板图](' + imageName + ')');
+			L.push('');
+		}
+		L.push('---');
+		L.push('');
+		L.push('※ 本报告由内置规则库（按位号前缀 + 型号关键词匹配）自动生成，用于维修定位与交接；不作为器件参数依据。');
+		L.push('');
+		return L.join('\n');
+	}
+
 	var API = {
 		CATEGORIES: CATEGORIES,
 		CAT_MAP: CAT_MAP,
@@ -1262,6 +1443,7 @@
 		traceNet: traceNet,
 		mapStepsToPins: mapStepsToPins,
 		buildPowerTree: buildPowerTree,
+		buildReport: buildReport,
 		voltageFromNetName: voltageFromNetName,
 		voltageFromPart: voltageFromPart,
 	};

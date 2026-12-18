@@ -219,6 +219,11 @@
 		.mini:hover { background: rgba(56, 242, 255, .2); border-color: var(--line2); }
 		.mini.on { background: rgba(56, 242, 255, .25); border-color: var(--accent); color: #fff; }
 
+		/* 维修笔记 */
+		.memo { width: 100%; min-height: 54px; resize: vertical; box-sizing: border-box; margin-top: 6px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 4px; background: rgba(4, 12, 24, .75); color: var(--text); font-family: inherit; font-size: 12px; line-height: 1.5; }
+		.memo:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 1px rgba(56, 242, 255, .35); }
+		.memo-ph { color: var(--dim); font-size: 10px; margin-top: 3px; }
+
 		/* 电源树 */
 		.pt-wrap { flex: 1 1 auto; overflow: auto; display: flex; flex-direction: column; gap: 2px; padding-right: 2px; }
 		.pt-head { color: var(--dim); font-size: 11px; letter-spacing: 1px; margin: 8px 2px 4px; display: flex; align-items: center; gap: 6px; }
@@ -264,6 +269,7 @@
 				<button class="btn" id="btnRefresh" title="重新读取当前 PCB 元件">刷新</button>
 				<button class="btn" id="btnFit" title="适应窗口">适应</button>
 				<button class="btn" id="btnIso" title="切换立体俯视">立体视角</button>
+				<button class="btn" id="btnReport" title="导出整板诊断报告（Markdown 维修工单 + 板图 PNG，含已测进度与维修笔记）">导出报告</button>
 			</div>
 		</header>
 		<main>
@@ -333,9 +339,11 @@
 			activeStep: -1,
 			stepMarkers: false,
 			markerCompId: '',
-			stepDone: {},
 			stepMap: [],
 			powerTree: null,
+			// 排查进度持久化（按板名 + 位号隔离）
+			boardKey: '',
+			store: null,
 		};
 
 		// ---------------- 小工具 ----------------
@@ -359,6 +367,150 @@
 		}
 		function safeGet(obj, method) {
 			try { return obj && typeof obj[method] === 'function' ? obj[method]() : undefined; } catch (e) { return undefined; }
+		}
+
+		// ---------------- 排查进度持久化（按 板名 + 位号 + 步骤 隔离） ----------------
+		// 存储结构：{ v:1, boards: { <板名>: { last:'U4', comps: { <位号>: { steps:{ 步号:1 }, note:'' } } } } }
+		// 双写：window.localStorage（同步、离线可用）+ EDA sys_Storage（跨面板/重启保留）
+		var LS_KEY = 'pcb_anatomy_progress_v1';
+		var CFG_KEY = 'pcb_anatomy_progress_v1';
+		var saveTimer = null;
+
+		function parseStore(o) {
+			if (!o) return null;
+			if (typeof o === 'string') { try { o = JSON.parse(o); } catch (e) { return null; } }
+			return (o && typeof o === 'object' && o.boards && typeof o.boards === 'object') ? o : null;
+		}
+		function readStoreLocal() {
+			try { return parseStore(window.localStorage.getItem(LS_KEY)); } catch (e) { return null; }
+		}
+		function mergeStore(a, b) {
+			if (!a) return b; if (!b) return a;
+			var out = { v: 1, boards: {} }, keys = {}, k, d;
+			for (k in a.boards) keys[k] = 1;
+			for (k in b.boards) keys[k] = 1;
+			for (k in keys) {
+				var A = (a.boards && a.boards[k]) || { comps: {} }, B = (b.boards && b.boards[k]) || { comps: {} };
+				var nb = { comps: {}, last: A.last || B.last || '' };
+				var ck = {};
+				for (d in (A.comps || {})) ck[d] = 1;
+				for (d in (B.comps || {})) ck[d] = 1;
+				for (d in ck) {
+					var ca = (A.comps && A.comps[d]) || { steps: {}, note: '' };
+					var cb = (B.comps && B.comps[d]) || { steps: {}, note: '' };
+					var steps = {}, s;
+					for (s in (ca.steps || {})) if (ca.steps[s]) steps[s] = 1;
+					for (s in (cb.steps || {})) if (cb.steps[s]) steps[s] = 1;
+					nb.comps[d] = { steps: steps, note: ca.note || cb.note || '' };
+				}
+				out.boards[k] = nb;
+			}
+			return out;
+		}
+		async function loadStore() {
+			var local = readStoreLocal(), remote = null;
+			if (state.edaOk) {
+				try {
+					var v = await eda.sys_Storage.getExtensionUserConfig(CFG_KEY);
+					remote = parseStore(v);
+				} catch (e) {}
+			}
+			state.store = mergeStore(local, remote) || { v: 1, boards: {} };
+			if (!state.store.boards) state.store.boards = {};
+		}
+		function boardRec(create) {
+			if (!state.store) state.store = { v: 1, boards: {} };
+			if (!state.store.boards) state.store.boards = {};
+			var k = state.boardKey || 'current';
+			if (!state.store.boards[k]) {
+				if (!create) return null;
+				state.store.boards[k] = { comps: {}, last: '' };
+			}
+			var b = state.store.boards[k];
+			if (!b.comps) b.comps = {};
+			return b;
+		}
+		function compRec(c, create) {
+			if (!c) return null;
+			var b = boardRec(create);
+			if (!b) return null;
+			var key = String(c.designator || c.id || '');
+			if (!key) return null;
+			if (!b.comps[key]) {
+				if (!create) return null;
+				b.comps[key] = { steps: {}, note: '' };
+			}
+			var r = b.comps[key];
+			if (!r.steps) r.steps = {};
+			return r;
+		}
+		function isStepDone(c, i) {
+			var r = compRec(c, false);
+			return !!(r && r.steps && r.steps[i]);
+		}
+		function markStep(c, i, val) {
+			var r = compRec(c, true);
+			if (!r) return;
+			if (val) r.steps[i] = 1; else delete r.steps[i];
+			saveStore();
+		}
+		function doneCountOf(c) {
+			var r = compRec(c, false), n = 0;
+			if (!r || !r.steps) return 0;
+			for (var k in r.steps) if (r.steps[k]) n++;
+			return n;
+		}
+		function noteOf(c) {
+			var r = compRec(c, false);
+			return r && typeof r.note === 'string' ? r.note : '';
+		}
+		function setNote(c, text) {
+			var r = compRec(c, true);
+			if (!r) return;
+			r.note = String(text || '');
+			saveStore();
+		}
+		function setLastDesignator(c) {
+			var b = boardRec(true);
+			if (b && c) b.last = String(c.designator || '');
+		}
+		function boardProgress() {
+			var done = 0, total = 0, touched = 0;
+			for (var i = 0; i < state.comps.length; i++) {
+				var c = state.comps[i];
+				total += c.diag.checks.length;
+				var n = doneCountOf(c);
+				if (n) { done += n; touched++; }
+			}
+			return { done: done, total: total, touched: touched };
+		}
+		function flushStore() {
+			if (!state.store) return;
+			try { window.localStorage.setItem(LS_KEY, JSON.stringify(state.store)); } catch (e) {}
+			if (state.edaOk) {
+				try { eda.sys_Storage.setExtensionUserConfig(CFG_KEY, state.store); } catch (e) {}
+			}
+		}
+		function saveStore() {
+			if (!state.store) return;
+			try { window.localStorage.setItem(LS_KEY, JSON.stringify(state.store)); } catch (e) {}
+			if (saveTimer) clearTimeout(saveTimer);
+			saveTimer = setTimeout(function () {
+				saveTimer = null;
+				if (!state.edaOk) return;
+				try { eda.sys_Storage.setExtensionUserConfig(CFG_KEY, state.store); } catch (e) {}
+			}, 500);
+		}
+		// 整板导出用的进度快照：{ 位号: {steps, note} }
+		function progressSnapshot() {
+			var b = boardRec(false);
+			var out = {};
+			if (!b || !b.comps) return out;
+			for (var k in b.comps) {
+				var r = b.comps[k] || {};
+				out[k] = { steps: r.steps || {}, note: r.note || '' };
+			}
+			return out;
 		}
 
 		// ---------------- 元件预处理（分类 / 规则 / 外框） ----------------
@@ -427,7 +579,31 @@
 			return c;
 		}
 
-		function setComponents(rawList, boardName) {
+		// 清理 EDA 画布上的叠加：网络高亮 + 步骤编号标注（只读叠加，不改 PCB）
+		// 刷新/切换板/关闭面板前都必须先调用，否则面板忘了自己标过什么，画布上会残留
+		async function cleanupEdaOverlays() {
+			var net = state.activeNet;
+			state.activeNet = '';
+			state.netSeq++;
+			state.activeStep = -1;
+			state.stepMarkers = false;
+			state.markerCompId = '';
+			if (net) { try { await edaUnhighlightNet(net); } catch (e) {} }
+			await clearEdaMarkers();
+		}
+
+		function boardKeyOf(name) {
+			var s = String(name || '').trim();
+			return s || 'current';
+		}
+
+		async function setComponents(rawList, boardName) {
+			// 关键：重置状态之前先把上一次留在 EDA 画布上的高亮与标注清干净
+			await cleanupEdaOverlays();
+			var newKey = boardKeyOf(boardName || $('boardName').textContent);
+			var boardChanged = newKey !== state.boardKey;
+			state.boardKey = newKey;
+			if (!state.store || boardChanged) await loadStore();
 			state.comps = (rawList || []).map(prepare);
 			state.byId = {}; state.byDesignator = {};
 			var minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
@@ -446,20 +622,25 @@
 			state.board.w = state.board.maxX - state.board.minX;
 			state.board.h = state.board.maxY - state.board.minY;
 			state.selectedId = null; state.hoverId = null; state.view.ready = false;
-			state.activeNet = ''; state.activeStep = -1; state.markerCompId = ''; state.stepMap = []; state.powerTree = null;
+			state.stepMap = []; state.powerTree = null;
 			if (boardName) $('boardName').textContent = boardName;
 			renderStats(); renderLegend(); renderList();
 			if (state.tab === 'power') renderPowerTree();
 			renderDetail(); fitView(); draw();
+			// 恢复上次查看的位号（同一块板）
+			var b = boardRec(false);
+			if (b && b.last && state.byDesignator[b.last]) select(state.byDesignator[b.last].id);
 		}
 
 		function renderStats() {
 			var a = core.analyzeBoard(state.comps);
+			var pg = boardProgress();
 			var el = $('stats');
 			el.innerHTML =
 				'<span class="stat">元件<b>' + a.total + '</b></span>' +
 				'<span class="stat">网络<b>' + a.netCount + '</b></span>' +
-				'<span class="stat">类别<b>' + a.groups.length + '</b></span>';
+				'<span class="stat">类别<b>' + a.groups.length + '</b></span>' +
+				'<span class="stat" title="整板排查进度（按板名+位号保存在本地，重开面板不丢）">已测<b>' + pg.done + '/' + pg.total + '</b></span>';
 		}
 
 		function renderLegend() {
@@ -563,7 +744,7 @@
 			var checks = '';
 			for (var i = 0; i < d.checks.length; i++) {
 				var sm = stepMap[i] || { matched: false, pins: [], nets: [] };
-				var isDone = !!state.stepDone[c.id + ':' + i];
+				var isDone = isStepDone(c, i);
 				if (isDone) doneCount++;
 				var pinHint = sm.matched && sm.pins.length
 					? '对应焊盘 #' + sm.pins.join(' #') + (sm.nets.length ? '（' + sm.nets.join(' / ') + '）' : '')
@@ -621,6 +802,8 @@
 					'<button class="mini' + (state.stepMarkers ? ' on' : '') + '" data-action="toggleMarkers" title="' + esc(state.edaOk ? '把步骤编号标注到 EDA 画布（只读叠加，不改板）；切换元件自动清除' : '离线预览：在中间板图上显示步骤编号，在嘉立创EDA中会标注到真实画布') + '">' + (state.stepMarkers ? '● 画布标注已开' : '画布标注') + '</button></span></div>' +
 					'<ol class="checks">' + checks + '</ol>' +
 					'<div class="tips"><div>· 点某一步：定位并高亮对应焊盘；点「待测」勾选已测进度。</div></div></div>' +
+				'<div class="sec"><div class="sec-title">维修笔记<span class="sec-tools"><span style="color:#7f9db9;font-size:10px">按板名+位号自动保存</span></span></div>' +
+					'<textarea class="memo" id="memoBox" placeholder="记实测电压/阻值、怀疑点、换件情况…（自动保存，导出报告时一并带上）">' + esc(noteOf(c)) + '</textarea></div>' +
 				'<div class="sec"><div class="sec-title">常见故障</div><ul class="faults">' + faults + '</ul></div>' +
 				'<div class="sec"><div class="sec-title">引脚与网络</div>' + pinsHtml + '</div>' +
 				'<div class="tips">' + tips + '</div>' +
@@ -783,7 +966,7 @@
 					var coords2 = stepCoords(selected, st2, true);
 					if (!coords2.length) continue;
 					var act2 = state.activeStep === si2;
-					var dn2 = !!state.stepDone[selected.id + ':' + si2];
+					var dn2 = isStepDone(selected, si2);
 					for (var c3 = 0; c3 < coords2.length; c3++) {
 						var sc = toScreen(coords2[c3].x, coords2[c3].y);
 						ctx.beginPath(); ctx.arc(sc.x, sc.y, act2 ? 11 : 7, 0, Math.PI * 2);
@@ -885,6 +1068,7 @@
 			var prevId = state.selectedId;
 			state.selectedId = id || null;
 			state.activeStep = -1;
+			if (id) setLastDesignator(state.byId[id]);
 			var prev = document.querySelector('.item.sel');
 			if (prev) prev.classList.remove('sel');
 			if (id) {
@@ -1084,7 +1268,7 @@
 				if (!coords.length) continue;
 				if (!anyXY) coords = [{ number: st.pins[0], net: st.nets[0] || '', x: num(c.x), y: num(c.y) }];
 				var act = i === activeStep;
-				var done = !!state.stepDone[c.id + ':' + i];
+				var done = isStepDone(c, i);
 				for (var j = 0; j < coords.length; j++) {
 					var p = coords[j];
 					// 焊盘外圈：选中步骤双环，已测小环
@@ -1184,14 +1368,16 @@
 		function toggleStepDone(i) {
 			var c = state.selectedId ? state.byId[state.selectedId] : null;
 			if (!c) return;
-			var key = c.id + ':' + i;
-			state.stepDone[key] = !state.stepDone[key];
+			var nowDone = !isStepDone(c, i);
+			markStep(c, i, nowDone);
 			renderDetail();
+			renderStats();
 			draw();
-			var total = c.diag.checks.length, done = 0;
-			for (var k = 0; k < total; k++) if (state.stepDone[c.id + ':' + k]) done++;
+			var total = c.diag.checks.length, done = doneCountOf(c);
+			var pg = boardProgress();
 			setStatus('● ' + c.designator + ' 排查进度 ' + done + ' / ' + total, 'ok',
-				state.stepDone[key] ? '第 ' + (i + 1) + ' 步已标记为已测' : '第 ' + (i + 1) + ' 步恢复为待测');
+				(nowDone ? '第 ' + (i + 1) + ' 步已标记为已测' : '第 ' + (i + 1) + ' 步恢复为待测') +
+				' · 整板已测 ' + pg.done + '/' + pg.total + '（按板名+位号保存，重开面板不丢）');
 			if (state.stepMarkers && state.edaOk) pushMarkersToEda(c, state.activeStep);
 		}
 
@@ -1380,7 +1566,9 @@
 			if (stepEl) {
 				var sdes = stepEl.getAttribute('data-step-des');
 				var snet = stepEl.getAttribute('data-step-net');
+				// 上电顺序某一步：既定位（并选中）该级器件，也顺带高亮该电源网络
 				locateDesignator(sdes, '上电顺序 · 测 ' + snet);
+				if (snet) openNet(snet);
 				return;
 			}
 			var node = t.closest('.pt-node');
@@ -1393,6 +1581,13 @@
 		});
 		$('tabParts').addEventListener('click', function () { switchTab('parts'); });
 		$('tabPower').addEventListener('click', function () { switchTab('power'); });
+		// 维修笔记：输入即保存（localStorage 同步 + EDA 配置防抖），不打断输入不重渲染
+		$('detail').addEventListener('input', function (e) {
+			var t = e.target;
+			if (!t || !t.id || t.id !== 'memoBox') return;
+			var c = state.selectedId ? state.byId[state.selectedId] : null;
+			if (c) setNote(c, t.value);
+		});
 		function fallbackCopy(text) {
 			try {
 				var ta = document.createElement('textarea');
@@ -1407,7 +1602,99 @@
 			$('btnIso').classList.toggle('on', state.iso);
 		});
 		$('btnRefresh').addEventListener('click', function () { refresh(); });
+		$('btnReport').addEventListener('click', function () { exportReport(); });
 		window.addEventListener('resize', function () { resizeCanvas(); draw(); });
+		// 关闭/隐藏面板时清掉画布叠加，避免下一次打开时残留高亮和编号
+		function cleanupOnUnload() {
+			try {
+				flushStore();
+				if (state.edaOk) {
+					if (state.activeNet) edaUnhighlightNet(state.activeNet);
+					clearEdaMarkers();
+				}
+				state.activeNet = '';
+				state.stepMarkers = false;
+				state.markerCompId = '';
+			} catch (e) {}
+		}
+		window.addEventListener('pagehide', cleanupOnUnload);
+		window.addEventListener('beforeunload', cleanupOnUnload);
+
+		// ---------------- 导出整板诊断报告 ----------------
+		function stamp(ext) {
+			var d = new Date(), p = function (n) { return (n < 10 ? '0' : '') + n; };
+			var base = String($('boardName').textContent || 'PCB').replace(/[\\/:*?"<>|\s]+/g, '_').slice(0, 40) || 'PCB';
+			return '诊断报告_' + base + '_' + d.getFullYear() + p(d.getMonth() + 1) + p(d.getDate()) + '-' + p(d.getHours()) + p(d.getMinutes()) + '.' + ext;
+		}
+		var lastSaveErr = '';
+		// 保存文件：优先走 EDA 的 sys_FileSystem.saveFile（原生保存对话框），失败再退回浏览器下载
+		// 返回值：'eda' | 'anchor' | ''（失败原因记在 lastSaveErr）
+		async function saveBlob(name, blob) {
+			lastSaveErr = '';
+			var f = null;
+			try { f = new File([blob], name, { type: blob.type || 'application/octet-stream' }); } catch (e) { f = null; }
+			if (state.edaOk) {
+				var fs = eda.sys_FileSystem;
+				if (fs && typeof fs.saveFile === 'function') {
+					try { await fs.saveFile(f || blob, name); return 'eda'; } catch (e) {
+						lastSaveErr = 'saveFile(File): ' + (e && e.message ? e.message : String(e));
+					}
+					try { await fs.saveFile(blob, name); return 'eda'; } catch (e2) {
+						lastSaveErr += ' ｜saveFile(Blob): ' + (e2 && e2.message ? e2.message : String(e2));
+					}
+				} else {
+					lastSaveErr = 'eda.sys_FileSystem.saveFile 不可用';
+				}
+				return ''; // 在 EDA 里不再走浏览器下载（会把 blob 塞进新窗口）
+			}
+			try {
+				var url = URL.createObjectURL(blob);
+				var a = document.createElement('a');
+				a.href = url; a.download = name; a.rel = 'noopener';
+				a.style.display = 'none';
+				document.body.appendChild(a); a.click();
+				setTimeout(function () { try { URL.revokeObjectURL(url); a.remove(); } catch (e) {} }, 3000);
+				return 'anchor';
+			} catch (e) {
+				lastSaveErr += ' ｜download: ' + (e && e.message ? e.message : String(e));
+				return '';
+			}
+		}
+		async function exportReport() {
+			if (!state.comps.length) { setStatus('… 当前没有元件数据，无法导出报告', 'warn', '请先点「刷新」读取当前 PCB'); return; }
+			var mdName = stamp('md');
+			var pngName = mdName.replace(/\.md$/, '.png');
+			var md = core.buildReport(state.comps, {
+				boardName: $('boardName').textContent || '当前 PCB',
+				generatedAt: new Date(),
+				progress: progressSnapshot(),
+				imageName: pngName,
+				version: '1.1.1',
+			});
+			setStatus('… 正在导出诊断报告', 'warn', '包含电源树、逐件排查清单、已测进度与维修笔记');
+			var mdMode = await saveBlob(mdName, new Blob([md], { type: 'text/markdown;charset=utf-8' }));
+			var pngMode = '';
+			try {
+				var dataUrl = canvas.toDataURL('image/png');
+				var bin = atob(String(dataUrl).split(',')[1] || '');
+				var arr = new Uint8Array(bin.length);
+				for (var i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+				pngMode = await saveBlob(pngName, new Blob([arr], { type: 'image/png' }));
+			} catch (e) {}
+			var pg = boardProgress();
+			if (mdMode === 'eda' && pngMode === 'eda') {
+				setStatus('● 已导出诊断报告', 'ok', mdName + ' ＋ ' + pngName + ' · 整板已测 ' + pg.done + '/' + pg.total);
+			} else if (mdMode === 'anchor') {
+				// 离线预览页：走浏览器下载
+				setStatus('● 报告已生成（浏览器下载）', 'ok',
+					mdName + (pngMode ? ' ＋ ' + pngName : '') + ' · 请在浏览器「下载」里取用');
+			} else {
+				// 保存接口不可用时至少把报告文本交到手上，避免整件事白做
+				fallbackCopy(md);
+				setStatus('● 已复制整板诊断报告到剪贴板', 'warn',
+					'EDA 保存接口未生效（' + (lastSaveErr || '未知原因') + '），已把 Markdown 全文复制，可直接粘贴到文档；板图请用截图');
+			}
+		}
 
 		// ---------------- EDA 数据接入 ----------------
 		function waitForEda(timeoutMs) {
@@ -1490,9 +1777,9 @@
 
 		async function refresh() {
 			if (state.loading) return;
-			if (DEMO) { loadDemo(); return; }
+			if (DEMO) { await loadDemo(); return; }
 			state.loading = true;
-			setStatus('… 读取当前 PCB 元件', 'warn', '正在从嘉立创EDA读取元件与焊盘网络');
+			setStatus('… 读取当前 PCB 元件', 'warn', '正在清理上一次的画布标注并读取元件与焊盘网络');
 			var ok = await waitForEda(6000);
 			if (!ok) {
 				state.loading = false;
@@ -1510,11 +1797,11 @@
 				if (!list.length) {
 					$('overlayMsg').className = 'overlay-msg show';
 					$('overlayMsg').innerHTML = '<div class="card"><div class="big">当前 PCB 没有可读取的元件</div>请确认当前标签页是 PCB 编辑器，且板上有元件；然后点右上角「刷新」。</div>';
-					setComponents([], name);
+					await setComponents([], name);
 					setStatus('● 当前 PCB 无元件', 'warn', name);
 				} else {
 					$('overlayMsg').className = 'overlay-msg';
-					setComponents(list, name || '当前 PCB');
+					await setComponents(list, name || '当前 PCB');
 					setStatus('● 已读取 ' + list.length + ' 个元件', 'ok', '点击元件查看作用与辅助判断；与 EDA 画布选中双向联动');
 				}
 			} catch (err) {
@@ -1536,11 +1823,11 @@
 			} catch (e) {}
 		}
 
-		function loadDemo() {
+		async function loadDemo() {
 			state.edaOk = false;
 			document.body.classList.add('demo');
 			$('modeTag').textContent = '离线预览 · 模拟数据';
-			setComponents(DEMO.components || [], DEMO.boardName || 'AX-7 参考板（离线演示）');
+			await setComponents(DEMO.components || [], DEMO.boardName || 'AX-7 参考板（离线演示）');
 			setStatus('● 离线预览模式', 'ok', '模拟板数据 · 仅用于演示界面与规则库');
 			$('btnRefresh').disabled = true;
 		}

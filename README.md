@@ -34,6 +34,13 @@
 2. **测量步骤直接标到 EDA 画布**：点「辅助判断 · 怎么测」旁的「画布标注」→ 调 `eda.dmt_EditorControl.generateIndicatorMarkers` 把每条步骤对应的焊盘用编号圆点画到画布（API 不支持文字，编号用线段拼出），切换元件时 `removeIndicatorMarkers` 清除并重画；步骤支持「定位 / 待测 / 已测」勾选。
 3. **电源树与上电测量顺序**：左栏「电源树」自动梳理 输入口 → 保险丝 / TVS / 防反接 → LDO / DC-DC / 充电管理（带预期电压，如 AMS1117-3.3 → 3.3V）→ 各路 VCC/VDD，节点可定位或高亮，并给出按上电先后排序的测量步骤。
 
+### 1.1.1 新增：进度可续 + 工单导出
+
+1. **刷新 / 关面板不再残留高亮与标注**：`setComponents()` 重置前先 `unhighlightNet` + `removeIndicatorMarkers`，并注册 `pagehide` / `beforeunload`，关面板也会清画布叠加。
+2. **「已测」进度持久化**：按「板名 + 位号 + 步骤」双写本地 `localStorage` 与 `eda.sys_Storage`，重开面板、重启 EDA 都接着算；顶部有「已测 n/m」整板进度，列表会回到上次查看的位号。详情面板新增**维修笔记**（输入即存，按元件隔离）。
+3. **导出整板诊断报告**：工具栏「导出报告」→ Markdown 维修工单（电源树/上电顺序表、电源网络明细、逐件清单含 `[x]/[ ]` 已测勾选与焊盘提示、维修备注、全板作用速查）+ 同名板图 PNG，经 `eda.sys_FileSystem.saveFile` 落盘；离线预览页走浏览器下载，接口不可用时把全文复制到剪贴板兜底。
+4. **电源树修正**：删死代码 `protByNet`；保险丝方向改为「连接器输入口 → 网络名 → 引脚顺序」打分判定（脚号反了不倒挂）；`inductor-generic` 兜底电感也参与 Buck 的 SW→电感→VCC 链路；点上电顺序某一步会同时定位器件并高亮该级网络。
+
 ## 2. 功能清单
 
 - **内置规则库**：覆盖 11 大分类、37 条器件规则（MCU、LDO、DC-DC、充电管理、运放、555、逻辑门、驱动阵列、ADC/传感器、USB 转串口、RS232/RS485/CAN、以太网、EEPROM/Flash、DRAM、晶振、二极管、TVS/稳压（含 USBLC6/SRV05/NUP/TPD 等 ESD 阵列）、LED、MOS、三极管、光耦、继电器、保险丝、压敏、电感/磁珠、电容、电阻、电位器、连接器、按键、蜂鸣器、测试点、IO 扩展/移位寄存器），带位号前缀兜底规则与通用排查步骤。
@@ -54,15 +61,15 @@
 
 1. 打开 嘉立创EDA 专业版（本插件基于 API 3.2+，实测客户端版本 V4.1.128）。
 2. 打开任意 PCB 工程 → 顶部菜单 `高级 → 扩展管理器(E)...` 或开始页的扩展管理器入口。
-3. 点击 `导入`，选择 `pcb-anatomy_v1.1.0.eext`（或仓库 Releases / `build/dist` 下的构建产物）。
+3. 点击 `导入`，选择 `pcb-anatomy_v1.1.1.eext`（或仓库 Releases / `build/dist` 下的构建产物）。
 4. 导入成功后扩展列表出现「PCB 解剖台 · 元件作用助手」。
 
 **方式 B：从源码构建**
 
 ```bash
 npm install
-npm test          # 10 项测试（T1 分类 / T2 内容 / T3 统计 / T4 摘要 / T5 产物 / T6 网络 / T7 步骤焊盘 / T8 电源树 / T9 产物钩子 / T10 ESD 误判回归）
-npm run build     # 生成 build/dist/pcb-anatomy_v1.1.0.eext
+npm test          # 14 项测试（T1–T5 基础、T6 网络、T7 步骤焊盘、T8 电源树、T9 产物钩子、T10 ESD 误判、T11 保险丝方向、T12 电感兜底、T13 报告内容、T14 清理/持久化静态校验）
+npm run build     # 生成 build/dist/pcb-anatomy_v1.1.1.eext
 ```
 
 ### 使用步骤
@@ -117,7 +124,7 @@ npm run build     # 生成 build/dist/pcb-anatomy_v1.1.0.eext
 | T9 构建产物钩子 | 构建后的 `iframe/index.html` | 含 `highlightNet` / `getNetLength` / `generateIndicatorMarkers` / `removeIndicatorMarkers` / `buildPowerTree` / 电源树标签 / 已测勾选，且无外链脚本样式 |
 | T10 ESD 阵列误判回归 | `classifyComponent` / `voltageFromPart` | USBLC6-2SC6、SRV05-4、PESD、TPD、NUP、SP05 归保护而非 LDO；AMS1117/MP1584 仍正确；`USBLC6-2SC6` 不再解析出 2V；USB 差分线不产生假电源轨 |
 
-测试命令：`npm test`（当前 10/10 通过）。详见 [docs/复现说明.md](./docs/复现说明.md) 与 [docs/目标验收表.md](./docs/目标验收表.md)。
+测试命令：`npm test`（当前 14/14 通过）。详见 [docs/复现说明.md](./docs/复现说明.md) 与 [docs/目标验收表.md](./docs/目标验收表.md)。
 
 ## 6. 目录结构
 
@@ -134,7 +141,7 @@ eda-pcb-anatomy/
 ├─ tests/                    # node:test 测试与 fixture 演示板
 ├─ docs/                     # 验收表 / 复现说明 / 参赛提交清单 / 演示录屏
 ├─ images/logo.png           # 插件图标
-└─ build/dist/pcb-anatomy_v1.1.0.eext   # 可直接导入的成品（已随仓库提交）
+└─ build/dist/pcb-anatomy_v1.1.1.eext   # 可直接导入的成品（已随仓库提交）
 ```
 
 > 参赛提交清单与评委体验路径见 [docs/参赛提交清单.md](./docs/参赛提交清单.md)。

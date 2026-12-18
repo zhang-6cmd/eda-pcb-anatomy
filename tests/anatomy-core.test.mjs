@@ -6,6 +6,8 @@
  *   T3 整板统计与引脚角色识别
  *   T4 复制摘要格式
  *   T5 构建产物完整性（iframe/index.html 与 demo/anatomy-preview.html）
+ *   T6 同网络追踪 / T7 步骤映射焊盘 / T8 电源树 / T9 维修增强钩子 / T10 ESD 误判
+ *   T11 保险丝方向 / T12 电感兜底 / T13 整板诊断报告
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -295,4 +297,88 @@ test('T10 ESD 保护阵列不被误判为 LDO，型号电压解析不误读', ()
 	const tree = core.buildPowerTree(comps);
 	assert.ok(!tree.rails.some((r) => /USB_DN|USB_DP/.test(r.net)), 'USB_DN/USB_DP 不应成为电源轨');
 	assert.ok(!tree.steps.some((s) => /USB_DN|USB_DP/.test(s.text || s.rail || '')), '上电步骤不应出现 USB 差分线');
+});
+
+test('T11 保险丝方向按输入口/网络名判断，不按引脚顺序', () => {
+	// 故意把 F1 的引脚顺序反过来（脚 1 = VCC_5V 输出侧，脚 2 = USB_5V 输入侧）
+	const comps = [
+		{ designator: 'J1', name: 'USB-Type-C', pins: [{ number: '1', net: 'USB_5V' }, { number: '2', net: 'GND' }] },
+		{ designator: 'F1', name: 'PPTC 500mA', pins: [{ number: '1', net: 'VCC_5V' }, { number: '2', net: 'USB_5V' }] },
+		{ designator: 'U4', name: 'LM358', pins: [{ number: '1', net: 'VCC_5V' }, { number: '2', net: 'GND' }] },
+	];
+	const tree = core.buildPowerTree(comps);
+	const usb = tree.rails.find((r) => r.net === 'USB_5V');
+	const v5 = tree.rails.find((r) => r.net === 'VCC_5V');
+	assert.ok(usb && v5, `应识别 USB_5V 与 VCC_5V，实际 ${tree.rails.map((r) => r.net).join(',')}`);
+	assert.ok(!usb.feeders.some((f) => f.kind === 'fuse'), 'USB_5V 是输入口侧，不应被 F1 供电');
+	assert.ok(v5.feeders.some((f) => f.designator === 'F1' && f.from === 'USB_5V'), 'VCC_5V 应由 F1 从 USB_5V 供电');
+	assert.ok(usb.depth < v5.depth, `输入口层级应早于保险后级（USB_5V=${usb.depth}, VCC_5V=${v5.depth}）`);
+});
+
+test('T12 走 inductor-generic 兜底的电感也能推导 Buck 输出', () => {
+	const comps = [
+		{ designator: 'J1', name: 'DC-005', pins: [{ number: '1', net: 'VIN_12V' }, { number: '2', net: 'GND' }] },
+		{ designator: 'U1', name: 'MP1584EN', pins: [{ number: '1', net: 'VIN_12V' }, { number: '2', net: 'SW' }, { number: '3', net: 'GND' }, { number: '4', net: 'FB' }] },
+		// FL1：位号前缀走 PREFIX_RULES 的 inductor-generic（型号里没有电感关键词）
+		{ designator: 'FL1', name: '10uH', pins: [{ number: '1', net: 'SW' }, { number: '2', net: 'RAIL_5V' }] },
+		{ designator: 'U2', name: 'LM358', pins: [{ number: '1', net: 'RAIL_5V' }, { number: '2', net: 'GND' }] },
+	];
+	const cls = core.classifyComponent({ designator: 'FL1', name: '10uH', props: {} });
+	assert.equal(cls.ruleId, 'inductor-generic', 'FL1 应走 inductor-generic 兜底规则');
+	const tree = core.buildPowerTree(comps);
+	const rail = tree.rails.find((r) => r.net === 'RAIL_5V');
+	assert.ok(rail, `应识别 RAIL_5V，实际 ${tree.rails.map((r) => r.net).join(',')}`);
+	assert.ok(rail.feeders.some((f) => f.designator === 'U1' && f.kind === 'dcdc-buck'), 'RAIL_5V 应关联 U1 Buck（经 FL1 电感）');
+});
+
+test('T13 整板诊断报告：含电源树、逐件清单、已测勾选与备注', () => {
+	const md = core.buildReport(fixture.components, {
+		boardName: '测试板 v0',
+		generatedAt: new Date('2026-12-18T20:30:00+08:00'),
+		progress: { U2: { steps: { 0: 1, 1: 1 }, note: '输入 5.02V，输出 3.29V 正常' } },
+		imageName: '诊断报告_测试板.png',
+		version: '1.1.1',
+	});
+	assert.match(md, /^# PCB 诊断报告 · 测试板 v0/);
+	assert.match(md, /2026-12-18 20:30/, '应带生成时间');
+	assert.match(md, /已确认 2 \/ \d+/, '应统计已测步数');
+	assert.match(md, /## 1\. 电源树与上电测量顺序/);
+	assert.match(md, /## 2\. 逐元件排查清单/);
+	assert.match(md, /### U2 · AMS1117-3\.3/);
+	assert.match(md, /- \[x\] 1\./, '已测步骤应打勾');
+	assert.match(md, /- \[ \] 2\./, '未测步骤应为空框');
+	assert.match(md, /维修备注：输入 5\.02V，输出 3\.29V 正常/);
+	assert.match(md, /## 3\. 全板作用速查/);
+	assert.match(md, /!\[测试板 v0 板图\]\(诊断报告_测试板\.png\)/, '应引用同名板图');
+	assert.match(md, /\| 4 \|/, '电源树表格应列出测量步骤');
+	// 无进度 / 空板也不应抛错
+	const md2 = core.buildReport([], { boardName: '空板' });
+	assert.match(md2, /空板/);
+});
+
+test('T14 面板重开/刷新会清理画布叠加，进度可持久化，报告入口就绪', () => {
+	const ext = fs.readFileSync(path.join(root, 'iframe/index.html'), 'utf-8');
+	// 1. 刷新/切换板前先清高亮与标注
+	assert.match(ext, /async function cleanupEdaOverlays/, '应有统一的叠加清理函数');
+	const setComp = ext.slice(ext.indexOf('async function setComponents'));
+	const cleanAt = setComp.indexOf('await cleanupEdaOverlays()');
+	const resetAt = setComp.indexOf('state.comps = (rawList');
+	assert.ok(cleanAt >= 0 && resetAt > cleanAt, 'setComponents 必须先清理再重置状态');
+	assert.match(ext, /addEventListener\('pagehide'/, '关闭面板应清理叠加');
+	assert.match(ext, /addEventListener\('beforeunload'/);
+	// 2. 进度持久化：localStorage + EDA sys_Storage，按板名+位号隔离
+	assert.match(ext, /pcb_anatomy_progress_v1/);
+	assert.match(ext, /sys_Storage\.setExtensionUserConfig/);
+	assert.match(ext, /function isStepDone\(c, i\)/, '已测状态应按元件+步骤键读取');
+	assert.match(ext, /b\.last/, '应记住上次查看的位号');
+	// 3. 报告导出入口
+	assert.match(ext, /id="btnReport"/);
+	assert.match(ext, /async function exportReport/);
+	assert.match(ext, /canvas\.toDataURL\('image\/png'\)/, '报告应带板图 PNG');
+	assert.match(ext, /sys_FileSystem\.saveFile/, '应通过 EDA 保存文件');
+	// 4. 电源树点步骤同时高亮网络
+	assert.match(ext, /if \(snet\) openNet\(snet\)/);
+	// 5. 维修笔记输入即保存
+	assert.match(ext, /id="memoBox"/);
+	assert.match(ext, /setNote\(c, t\.value\)/);
 });
