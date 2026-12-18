@@ -4,6 +4,8 @@
 
 **#嘉立创EDA AI生态热身赛** 参赛作品（工具生态赛道 · EDA 插件方向）
 
+仓库地址：https://github.com/zhang-6cmd/eda-pcb-anatomy
+
 ---
 
 ## 1. 项目定位
