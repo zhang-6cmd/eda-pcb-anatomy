@@ -163,3 +163,136 @@ test('T5 构建产物完整性', () => {
 	assert.ok(cfg.headerMenus.pcb[0].menuItems.some((m) => m.registerFn === 'openAnatomy'));
 	assert.ok(cfg.headerMenus.pcb[0].menuItems.some((m) => m.registerFn === 'inspectSelected'));
 });
+
+test('T6 网络索引与同网络追踪', () => {
+	const idx = core.indexNets(fixture.components);
+	assert.ok(idx['GND'], '应索引到 GND 网络');
+	assert.ok(idx['VCC_5V'], '应索引到 VCC_5V 网络');
+	const t = core.traceNet(fixture.components, 'VCC_5V');
+	// VCC_5V 连接：F1.2、L1.2、U2.3(VIN)、U3/U4/U7/U9/BZ1/D2/FB1/C1 等
+	assert.ok(t.compCount >= 8, `VCC_5V 应连接至少 8 个元件，实际 ${t.compCount}`);
+	assert.equal(t.pinCount, t.pins.length);
+	assert.equal(t.comps.length, t.compCount);
+	const has = (des, pin) => t.pins.some((p) => p.designator === des && p.pin === pin);
+	assert.ok(has('U2', '3'), 'VCC_5V 应包含 U2.3（LDO 输入）');
+	assert.ok(has('F1', '2'), 'VCC_5V 应包含 F1.2（保险输出）');
+	// 每个引脚都带定位信息与分类颜色
+	for (const p of t.pins) {
+		assert.ok(p.designator, '引脚应带位号');
+		assert.match(p.color, /^#[0-9a-f]{6}$/i);
+	}
+	// 不存在的网络返回空结构而不是抛错
+	const miss = core.traceNet(fixture.components, 'NO_SUCH_NET');
+	assert.equal(miss.pinCount, 0);
+	assert.deepEqual(miss.comps, []);
+});
+
+test('T7 测量步骤映射焊盘', () => {
+	// LDO：第 1、2 步应能定位到 VIN/VOUT/GND 焊盘
+	const ldo = core.buildDiagnosis(compByDes('U2'));
+	const lm = core.mapStepsToPins(ldo);
+	assert.equal(lm.length, ldo.checks.length, '映射结果应与步骤数一一对应');
+	assert.ok(lm[0].matched && lm[0].pins.includes('3'), 'LDO 第 1 步（断电测对地）应命中 VIN 焊盘 #3');
+	assert.ok(lm[0].pins.includes('2'), '应命中 VOUT 焊盘 #2');
+	assert.ok(lm[1].matched && lm[1].pins.includes('3'), 'LDO 第 2 步（测输入输出）应命中引脚');
+	// MCU：复位步骤命中 NRST 脚，时钟步骤命中晶振脚
+	const mcu = core.buildDiagnosis(compByDes('U1'));
+	const mm = core.mapStepsToPins(mcu);
+	const resetStep = mm.find((x) => /复位/.test(mcu.checks[x.step]));
+	assert.ok(resetStep && resetStep.matched, '复位步骤应匹配到焊盘');
+	assert.ok(resetStep.pins.includes('7'), '复位步骤应包含 NRST 焊盘 #7');
+	const clkStep = mm.find((x) => /晶振/.test(mcu.checks[x.step]));
+	assert.ok(clkStep && clkStep.matched, '时钟步骤应匹配到焊盘');
+	assert.ok(clkStep.nets.some((n) => /OSC|XTAL|CLK|Y1|8MHz/i.test(n)) || clkStep.pins.length > 0);
+	// CAN：CANH/CANL 步骤命中差分脚
+	const can = core.buildDiagnosis(compByDes('U4'));
+	const cm = core.mapStepsToPins(can);
+	const canStep = cm.find((x) => /CANH/.test(can.checks[x.step]));
+	assert.ok(canStep && canStep.matched && canStep.pins.length >= 2, 'CANH/CANL 步骤应命中至少 2 个焊盘');
+	// 通用信号元件（保险）：无具体焊盘时 graceful 返回 matched=false
+	const fuse = core.buildDiagnosis(compByDes('F1'));
+	const fm = core.mapStepsToPins(fuse);
+	assert.equal(fm.length, fuse.checks.length);
+	for (const x of fm) assert.equal(typeof x.matched, 'boolean');
+});
+
+test('T8 电源树与上电测量顺序', () => {
+	const tree = core.buildPowerTree(fixture.components);
+	const netOf = (n) => tree.rails.find((r) => r.net === n);
+	// 关键电源轨都应被识别
+	const v12 = netOf('VCC_12V'), usb = netOf('USB_5V'), v5 = netOf('VCC_5V'), v33 = netOf('VDD_3V3');
+	assert.ok(v12 && usb && v5 && v33, `应识别 VCC_12V/USB_5V/VCC_5V/VDD_3V3，实际 ${tree.rails.map((r) => r.net).join(',')}`);
+	// 层级：输入 → 保险/稳压 → 3.3V
+	assert.ok(v12.depth < v33.depth, 'VCC_12V 应早于 VDD_3V3');
+	assert.ok(v5.depth < v33.depth, 'VCC_5V 应早于 VDD_3V3');
+	//  feeders：VDD_3V3 由 U2 AMS1117-3.3 产生
+	assert.ok(v33.feeders.some((f) => f.designator === 'U2' && f.kind === 'ldo'), 'VDD_3V3 应由 U2 LDO 输出');
+	assert.equal(v33.voltage, 3.3, 'VDD_3V3 预期电压应为 3.3V');
+	// VCC_5V 由 U6 的 Buck + 续流电感 L1 推导出，并经过保险 F1
+	assert.ok(v5.feeders.some((f) => f.designator === 'U6' && f.kind === 'dcdc-buck'), 'VCC_5V 应关联 U6 Buck');
+	assert.ok(v5.feeders.some((f) => f.designator === 'F1' && f.kind === 'fuse'), 'VCC_5V 应关联 F1 保险');
+	// 输入口识别：J4 12V / J1 USB_5V
+	assert.ok(v12.sources.some((s) => s.designator === 'J4'));
+	assert.ok(usb.sources.some((s) => s.designator === 'J1'));
+	// 上电步骤：按顺序编号，且 3.3V 排在 5V 之后
+	assert.ok(tree.steps.length >= 4, `至少应有 4 个上电测量步骤，实际 ${tree.steps.length}`);
+	const names = tree.steps.map((s) => s.net);
+	assert.ok(names.indexOf('VCC_5V') < names.indexOf('VDD_3V3'), '5V 应先于 3.3V 测量');
+	assert.ok(names.indexOf('USB_5V') < names.indexOf('VDD_3V3'));
+	tree.steps.forEach((s, i) => {
+		assert.equal(s.step, i + 1);
+		assert.ok(s.net && s.text.includes(s.net));
+		assert.ok(s.designator, '每个测量步骤应带可定位的元件位号');
+	});
+	// 电压推断
+	assert.equal(core.voltageFromNetName('VDD_3V3'), 3.3);
+	assert.equal(core.voltageFromNetName('VCC_5V'), 5);
+	assert.equal(core.voltageFromNetName('VCC_12V'), 12);
+	assert.equal(core.voltageFromNetName('NRST'), null);
+	// 空板不报错
+	const empty = core.buildPowerTree([]);
+	assert.deepEqual(empty.rails, []);
+	assert.ok(empty.warnings.length >= 1);
+});
+
+test('T9 构建产物包含维修增强功能钩子', () => {
+	const ext = fs.readFileSync(path.join(root, 'iframe/index.html'), 'utf-8');
+	assert.match(ext, /eda\.pcb_Net\.highlightNet/, '应调用 highlightNet 高亮网络');
+	assert.match(ext, /eda\.pcb_Net\.getNetLength/, '应调用 getNetLength 读取网络长度');
+	assert.match(ext, /generateIndicatorMarkers/, '应调用 generateIndicatorMarkers 标注测量步骤');
+	assert.match(ext, /removeIndicatorMarkers/, '应调用 removeIndicatorMarkers 清除标注');
+	assert.match(ext, /buildPowerTree/, '应包含电源树逻辑');
+	assert.match(ext, /id="tabPower"/, '左栏应有电源树标签');
+	assert.match(ext, /id="powerTree"/);
+	assert.match(ext, /data-step-done/, '步骤应支持勾选已测');
+	assert.ok(!/\bsrc=["']https?:/.test(ext), 'iframe 不应引用外部脚本');
+	assert.ok(!/\bhref=["']https?:/.test(ext), 'iframe 不应引用外部样式');
+});
+
+test('T10 ESD 保护阵列不被误判为 LDO，型号电压解析不误读', () => {
+	// USBLC6-2SC6（SOT-23-6，ESD 保护）位号是 U，但绝不能当 LDO/DC-DC
+	const usb = core.classifyComponent({ designator: 'U5', name: 'USBLC6-2SC6', footprint: 'SOT-23-6', props: {} });
+	assert.equal(usb.ruleId, 'tvs-zener');
+	assert.equal(usb.catId, 'protection');
+	// 其他常见 ESD/TVS 阵列
+	for (const nm of ['SRV05-4', 'PESD5V0S1UL', 'TPD4E05U06', 'NUP2105LT1G', 'SP0503BAHT']) {
+		assert.equal(core.classifyComponent({ designator: 'U9', name: nm, props: {} }).catId, 'protection', nm + ' 应归为保护');
+	}
+	// 电源 IC 仍然正常识别
+	assert.equal(core.classifyComponent({ designator: 'U4', name: 'AMS1117-3.3', props: {} }).ruleId, 'ldo');
+	assert.equal(core.classifyComponent({ designator: 'U6', name: 'MP1584EN', props: {} }).ruleId, 'dcdc-buck');
+	// 型号电压解析：只认末尾的电压后缀
+	assert.equal(core.voltageFromPart('AMS1117-3.3'), 3.3);
+	assert.equal(core.voltageFromPart('LM2596T-5.0'), 5);
+	assert.equal(core.voltageFromPart('MP1584EN-LF-Z'), null);
+	assert.equal(core.voltageFromPart('USBLC6-2SC6'), null);
+	assert.equal(core.voltageFromPart('78M05'), 5);
+	// 真实场景：U5 USBLC6 接在 USB_DN/USB_DP 上不应产生假电源轨
+	const comps = [
+		{ designator: 'J1', name: 'USB', pins: [{ number: '1', net: 'USB_DP' }, { number: '2', net: 'USB_DN' }, { number: '3', net: 'GND' }] },
+		{ designator: 'U5', name: 'USBLC6-2SC6', pins: [{ number: '1', net: 'USB_DN' }, { number: '2', net: 'GND' }, { number: '3', net: 'USB_DP' }, { number: '4', net: 'USB_DP' }, { number: '5', net: 'USB_VBUS' }, { number: '6', net: 'USB_DN' }] },
+	];
+	const tree = core.buildPowerTree(comps);
+	assert.ok(!tree.rails.some((r) => /USB_DN|USB_DP/.test(r.net)), 'USB_DN/USB_DP 不应成为电源轨');
+	assert.ok(!tree.steps.some((s) => /USB_DN|USB_DP/.test(s.text || s.rail || '')), '上电步骤不应出现 USB 差分线');
+});

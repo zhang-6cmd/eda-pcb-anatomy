@@ -176,8 +176,70 @@
 		.demo-banner { display: none; color: #04121c; background: var(--warn); font-weight: 700; padding: 0 8px; border-radius: 3px; }
 		body.demo .demo-banner { display: inline-block; }
 
+		/* 左栏标签页 */
+		.tabs { display: flex; gap: 4px; flex: 0 0 auto; }
+		.tab { flex: 1 1 0; text-align: center; padding: 5px 6px; border: 1px solid var(--line); border-radius: 4px; background: rgba(4, 12, 24, .6); color: var(--dim); cursor: pointer; font: inherit; }
+		.tab.on { color: #fff; background: rgba(56, 242, 255, .18); border-color: var(--accent); }
+
+		/* 网络追踪面板 */
+		.net-panel { border: 1px solid var(--line2); border-radius: 6px; background: rgba(10, 34, 58, .78); padding: 8px 10px; margin-bottom: 10px; box-shadow: 0 0 14px rgba(56, 242, 255, .12); }
+		.net-head { display: flex; align-items: center; gap: 6px; }
+		.net-head .net-name { color: var(--accent); font-weight: 700; font-size: 13px; word-break: break-all; flex: 1 1 auto; }
+		.net-meta { color: var(--dim); font-size: 11px; margin: 3px 0 6px; }
+		.net-meta b { color: var(--text); font-weight: 400; }
+		.net-list { max-height: 168px; overflow: auto; border-top: 1px dashed var(--line); }
+		.net-row { display: flex; align-items: center; gap: 6px; padding: 4px 3px; border-bottom: 1px dashed rgba(56, 242, 255, .08); cursor: pointer; }
+		.net-row:hover { background: rgba(56, 242, 255, .1); }
+		.net-row .k { font-weight: 700; min-width: 74px; }
+		.net-row .r { color: var(--warn); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1 1 auto; font-size: 11px; }
+		.net-row .go { color: var(--dim); font-size: 10px; }
+		.net-close { background: none; border: 1px solid var(--line); color: var(--dim); border-radius: 3px; padding: 0 6px; cursor: pointer; font: inherit; }
+		.net-close:hover { color: #fff; border-color: var(--line2); }
+		.net-empty { color: var(--dim); padding: 4px 2px; font-size: 11px; }
+
+		td.net.net-link { color: var(--accent); cursor: pointer; text-decoration: underline dotted rgba(56, 242, 255, .55); text-underline-offset: 2px; }
+		td.net.net-link:hover { color: #fff; background: rgba(56, 242, 255, .12); }
+		td.net.net-link.on { background: rgba(56, 242, 255, .22); color: #fff; }
+
+		/* 测量步骤：可点击定位 + 勾选已测 */
+		ol.checks li.step { cursor: pointer; padding-right: 92px; }
+		ol.checks li.step:hover { background: rgba(56, 242, 255, .06); }
+		ol.checks li.step.active { background: rgba(56, 242, 255, .14); border-radius: 3px; }
+		ol.checks li.step.done { color: #7f9db9; }
+		ol.checks li.step.done::before { background: var(--ok); }
+		ol.checks li.step.no-pin { opacity: .88; }
+		.step-tools { position: absolute; right: 2px; top: 4px; display: flex; gap: 3px; align-items: center; }
+		.step-go { font-size: 10px; border: 1px solid var(--line); border-radius: 3px; background: rgba(56, 242, 255, .08); color: var(--accent); padding: 0 4px; cursor: pointer; line-height: 15px; font-family: inherit; }
+		.step-go:hover { background: rgba(56, 242, 255, .22); color: #fff; }
+		.step-done { font-size: 10px; border: 1px solid var(--line); border-radius: 3px; background: rgba(4, 12, 24, .6); color: var(--dim); padding: 0 4px; cursor: pointer; line-height: 15px; font-family: inherit; white-space: nowrap; }
+		.step-done.on { background: rgba(57, 230, 160, .22); border-color: var(--ok); color: var(--ok); }
+		.step-pin { color: var(--dim); font-size: 10px; margin-top: 1px; }
+		.sec-title .sec-tools { margin-left: auto; display: flex; gap: 5px; align-items: center; letter-spacing: 0; }
+		.mini { font-size: 10px; letter-spacing: 0; border: 1px solid var(--line); border-radius: 3px; background: rgba(56, 242, 255, .08); color: var(--text); padding: 1px 6px; cursor: pointer; font-family: inherit; white-space: nowrap; }
+		.mini:hover { background: rgba(56, 242, 255, .2); border-color: var(--line2); }
+		.mini.on { background: rgba(56, 242, 255, .25); border-color: var(--accent); color: #fff; }
+
+		/* 电源树 */
+		.pt-wrap { flex: 1 1 auto; overflow: auto; display: flex; flex-direction: column; gap: 2px; padding-right: 2px; }
+		.pt-head { color: var(--dim); font-size: 11px; letter-spacing: 1px; margin: 8px 2px 4px; display: flex; align-items: center; gap: 6px; }
+		.pt-head::before { content: ""; width: 3px; height: 10px; background: var(--accent); border-radius: 1px; }
+		.pt-node { border: 1px solid var(--line); border-left: 3px solid var(--warn); border-radius: 4px; padding: 5px 7px; background: rgba(6, 20, 38, .7); cursor: pointer; margin-bottom: 4px; }
+		.pt-node:hover { background: rgba(56, 242, 255, .1); border-color: var(--line2); }
+		.pt-node.on { background: rgba(56, 242, 255, .16); border-color: var(--accent); border-left-color: var(--accent); }
+		.pt-node .pt-top { display: flex; align-items: center; gap: 5px; }
+		.pt-node .pt-net { font-weight: 700; color: var(--accent); word-break: break-all; }
+		.pt-node .pt-v { margin-left: auto; color: var(--warn); font-size: 11px; white-space: nowrap; }
+		.pt-node .pt-line { color: var(--dim); font-size: 11px; margin-top: 2px; line-height: 1.45; word-break: break-all; }
+		.pt-node .pt-line b { color: var(--text); font-weight: 400; }
+		.pt-node .pt-acts { display: flex; gap: 4px; margin-top: 4px; }
+		.pt-step { display: flex; align-items: flex-start; gap: 6px; padding: 5px 6px; border-bottom: 1px dashed rgba(56, 242, 255, .1); cursor: pointer; }
+		.pt-step:hover { background: rgba(56, 242, 255, .08); }
+		.pt-step .no { flex: 0 0 auto; width: 17px; height: 17px; line-height: 17px; text-align: center; border-radius: 50%; background: var(--warn); color: #04121c; font-weight: 700; font-size: 10px; }
+		.pt-step .tx { flex: 1 1 auto; color: #c5e2fb; font-size: 11px; word-break: break-all; }
+		.pt-warn { color: var(--warn); font-size: 11px; padding: 2px 4px; }
+
 		@media (max-width: 1120px) {
-			main { grid-template-columns: 224px minmax(0, 1fr) 320px; }
+		main { grid-template-columns: 224px minmax(0, 1fr) 320px; }
 			.title .sub { display: none; }
 		}
 		@media (max-width: 880px) {
@@ -206,16 +268,21 @@
 		</header>
 		<main>
 			<aside class="left">
+				<div class="tabs">
+					<button class="tab on" id="tabParts" data-tab="parts" title="按类别浏览当前 PCB 全部元件">元件列表</button>
+					<button class="tab" id="tabPower" data-tab="power" title="自动梳理电源树与上电测量顺序">电源树</button>
+				</div>
 				<input class="search" id="search" placeholder="搜索位号 / 型号 / 网络 / 类别…" autocomplete="off" />
 				<div class="legend" id="legend"></div>
 				<div class="list" id="list"></div>
+				<div class="pt-wrap" id="powerTree" style="display:none"></div>
 			</aside>
 			<section class="stage-wrap">
 				<div class="stage" id="stage">
 					<canvas id="board"></canvas>
 					<div class="coord" id="coord">—</div>
 					<div class="corner tl"></div><div class="corner tr"></div><div class="corner bl"></div><div class="corner br"></div>
-					<div class="hint" id="hint">点板上元件或左侧列表 → 查看作用与判断要点 · 在 EDA 画布中选中元件会自动联动 · 滚轮缩放 / 拖拽平移</div>
+					<div class="hint" id="hint">点元件看作用与判断 · 右栏点网络名→高亮+追踪同网络 · 点测量步骤→画布标注焊盘 · 左上「电源树」看上电顺序 · 滚轮缩放/拖拽</div>
 					<div class="overlay-msg" id="overlayMsg"></div>
 				</div>
 			</section>
@@ -559,7 +626,7 @@
 			id: 'tvs-zener',
 			cat: 'protection',
 			label: 'TVS/ESD/稳压二极管',
-			match: /SMAJ|SMBJ|SMCJ|P6KE|PESD|ESD\w|TVS|BZX|BZT|MM3Z|MMSZ|1N47\d\d|1N52\d\d|ZENER|稳压管|瞬态抑制/i,
+			match: /SMAJ|SMBJ|SMCJ|P6KE|PESD|ESD\w|TVS|BZX|BZT|MM3Z|MMSZ|USBLC|SRV05|NUP\d|SP05|TPD\d|DESD|CDSOT|1N47\d\d|1N52\d\d|ZENER|稳压管|瞬态抑制/i,
 			purpose: '过压保护器件：TVS/ESD 在受到静电或浪涌时迅速导通把电压钳在安全范围，保护后级；稳压二极管利用反向击穿做基准或钳位。',
 			checks: [
 				'断电二极管档：TVS 单向型正向 0.5~0.7V、反向 OL；双向型正反均 OL 或对称压降；稳压管正向 0.7V、反向为稳压值附近（普通档不一定能量出）。',
@@ -897,10 +964,20 @@
 			.join(' ');
 	}
 
+	// 电源 IC 类规则不允许被纯无源/分立位号（R/C/L/D/F/Q/J/TP…）命中，避免元器件属性文本里带关键词造成误分类
+	var POWER_IC_RULE_IDS = { ldo: 1, 'dcdc-buck': 1, charge: 1 };
+	var NON_IC_PREFIX = /^(R|RN|RP|C|CE|L|FB|D|LED|ZD|TVS|F|FU|PPTC|TP|J|CN|P|H|SW|KEY|Q|Y|X|BZ|LS|SPK|ANT|MH|FID|BT|MIC|FAN|MOTOR)$/;
+	// 保护器件型号（ESD/TVS 阵列等）：即使位号是 U，也不能被 LDO/DC-DC/充电管理规则当成电源 IC
+	var PROTECT_DEVICE_RE = /USBLC|SRV05|NUP\d|SP05|TPD\d|PESD|ESD\d|SMBJ|SMAJ|SMCJ|P6KE|TVS|BZX|MM3Z|MMSZ/i;
+
 	function findRule(comp) {
 		var hay = haystackOf(comp);
 		var i;
+		var pref0 = prefixOf(comp.designator);
+		var pnText = upper([comp.name, comp.value].join(' '));
+		var isProtect = PROTECT_DEVICE_RE.test(pnText);
 		for (i = 0; i < PART_RULES.length; i++) {
+			if (POWER_IC_RULE_IDS[PART_RULES[i].id] && ((pref0 && NON_IC_PREFIX.test(pref0)) || isProtect)) continue;
 			if (PART_RULES[i].match.test(hay)) return PART_RULES[i];
 		}
 		// 前缀匹配：优先用位号前缀匹配（对 U/R/C 等更准确）
@@ -1067,6 +1144,408 @@
 		return lines.join('\n');
 	}
 
+	// ------------------------------------------------------------------
+	// 网络索引 / 同网络追踪
+	// ------------------------------------------------------------------
+	function indexNets(components) {
+		var list = Array.isArray(components) ? components : [];
+		var map = {};
+		for (var i = 0; i < list.length; i++) {
+			var c = list[i] || {};
+			var cls = classifyComponent(c);
+			var pins = Array.isArray(c.pins) ? c.pins : [];
+			for (var j = 0; j < pins.length; j++) {
+				var p = pins[j] || {};
+				var net = p.net ? String(p.net) : '';
+				if (!net) continue;
+				if (!map[net]) map[net] = { name: net, pins: [] };
+				var num = p.number !== undefined ? p.number : p.padNumber;
+				map[net].pins.push({
+					designator: c.designator || '(无位号)',
+					pin: num !== undefined && num !== null ? String(num) : '',
+					net: net,
+					x: typeof p.x === 'number' ? p.x : null,
+					y: typeof p.y === 'number' ? p.y : null,
+					partType: cls.partType,
+					catId: cls.catId,
+					catLabel: cls.catLabel,
+					color: cls.color,
+					compIndex: i,
+				});
+			}
+		}
+		return map;
+	}
+
+	function traceNet(components, net) {
+		var idx = indexNets(components);
+		var info = idx[String(net)];
+		if (!info) return { net: String(net), pins: [], comps: [], pinCount: 0, compCount: 0 };
+		var comps = [];
+		var seen = {};
+		for (var i = 0; i < info.pins.length; i++) {
+			var d = info.pins[i].designator;
+			if (!seen[d]) { seen[d] = true; comps.push(d); }
+		}
+		return { net: String(net), pins: info.pins.slice(), comps: comps, pinCount: info.pins.length, compCount: comps.length };
+	}
+
+	// ------------------------------------------------------------------
+	// 辅助判断步骤 → 对应焊盘（用于画布标注）
+	// 返回与 checks 等长的数组：[{ step, pins:[脚号], nets:[网络名], matched:bool }]
+	// ------------------------------------------------------------------
+	var STEP_HINT_RULES = [
+		{ re: /复位|NRST|RST|RESET/i, pin: function (p) { return /RESET|NRST|RST/i.test((p.role || '') + ' ' + (p.net || '')); } },
+		{ re: /地\b|GND|VSS/i, pin: function (p) { return /地/.test(p.role || '') || /^(GND|AGND|DGND|PGND|VSS|0V)/i.test(p.net || ''); } },
+		{ re: /晶振|时钟|起振|XTAL|OSC/i, pin: function (p) { return /XTAL|OSC|CLK|XI|XO/i.test(p.net || '') || /时钟|晶振/.test(p.role || ''); } },
+		{ re: /BOOT|启动|下载|烧录|SWD|JTAG|ISP/i, pin: function (p) { return /BOOT|SWD|SWCLK|SWDIO|TXD|RXD|ISP/i.test((p.net || '') + ' ' + (p.role || '')); } },
+		{ re: /输入|VIN|V_?BUS|VBUS/i, pin: function (p) { return /VIN|VBUS|IN\b|输入/i.test((p.role || '') + ' ' + (p.net || '')); } },
+		{ re: /输出|VOUT/i, pin: function (p) { return /VOUT|OUT\b|输出/i.test((p.role || '') + ' ' + (p.net || '')); } },
+		{ re: /使能|EN\b/i, pin: function (p) { return /(^|[^A-Z])EN([^A-Z]|$)/i.test((p.net || '') + ' ' + (p.role || '')); } },
+		{ re: /反馈|FB|分压/i, pin: function (p) { return /(^|[^A-Z])FB([^A-Z]|$)/i.test((p.net || '') + ' ' + (p.role || '')); } },
+		{ re: /CANH|CANL|终端|CAN总线/i, pin: function (p) { return /CANH|CANL/i.test(p.net || ''); } },
+		{ re: /D\+|D-|DP|DM|USB/i, pin: function (p) { return /D\+|D-|DP|DM|USB/i.test((p.net || '') + ' ' + (p.role || '')); } },
+		{ re: /TXD|RXD|TX\b|RX\b|串口/i, pin: function (p) { return /TXD|RXD|TX\b|RX\b/i.test(p.net || ''); } },
+		{ re: /SCL|SDA|I2C/i, pin: function (p) { return /SCL|SDA/i.test(p.net || ''); } },
+		{ re: /PROG|充电电流/i, pin: function (p) { return /PROG/i.test((p.net || '') + ' ' + (p.role || '')); } },
+		{ re: /BAT|电池/i, pin: function (p) { return /BAT/i.test((p.net || '') + ' ' + (p.role || '')); } },
+		{ re: /电源脚|供电|VCC|VDD|电源/i, pin: function (p) { return /^电源/.test(p.role || '') || /VCC|VDD|VBAT/i.test(p.net || ''); } },
+	];
+
+	function stepTextMatchesToken(text, token) {
+		if (!token) return false;
+		var up = upper(text), t = upper(token);
+		if (t.length >= 3) return up.indexOf(t) >= 0;
+		var re = new RegExp('(^|[^A-Z0-9])' + t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '([^A-Z0-9]|$)');
+		return re.test(up);
+	}
+
+	function mapStepsToPins(diag) {
+		var checks = (diag && diag.checks) || [];
+		var pins = (diag && diag.pins) || [];
+		var out = [];
+		for (var i = 0; i < checks.length; i++) {
+			var text = String(checks[i] || '');
+			var hit = {};
+			var k, p;
+			// 1) 直接按网络名/脚号/角色关键词匹配
+			for (k = 0; k < pins.length; k++) {
+				p = pins[k];
+				var net = String(p.net || '');
+				var role = String(p.role || '');
+				if (net && stepTextMatchesToken(text, net)) { hit[p.number] = true; continue; }
+				// 角色里的英文代号（VIN/VOUT/EN/FB/SW…）
+				var toks = (role + ' ' + net).toUpperCase().match(/[A-Z][A-Z0-9+_\-]{1,}/g) || [];
+				for (var t = 0; t < toks.length; t++) {
+					if (toks[t].length >= 2 && stepTextMatchesToken(text, toks[t])) { hit[p.number] = true; break; }
+				}
+			}
+			// 2) 语义提示规则
+			if (!Object.keys(hit).length) {
+				for (var r = 0; r < STEP_HINT_RULES.length; r++) {
+					if (!STEP_HINT_RULES[r].re.test(text)) continue;
+					for (k = 0; k < pins.length; k++) {
+						try { if (STEP_HINT_RULES[r].pin(pins[k])) hit[pins[k].number] = true; } catch (e) {}
+					}
+					if (Object.keys(hit).length) break;
+				}
+			}
+			var nums = Object.keys(hit).slice(0, 6);
+			var nets = [];
+			for (k = 0; k < nums.length; k++) {
+				for (var q = 0; q < pins.length; q++) {
+					if (String(pins[q].number) === String(nums[k]) && pins[q].net && nets.indexOf(pins[q].net) < 0) nets.push(pins[q].net);
+				}
+			}
+			out.push({ step: i, pins: nums, nets: nets, matched: nums.length > 0 });
+		}
+		return out;
+	}
+
+	// ------------------------------------------------------------------
+	// 电源树与上电测量顺序
+	// ------------------------------------------------------------------
+	function voltageFromPart(name) {
+		var s = upper(name).replace(/\(.*?\)/g, ' ').replace(/\s+/g, ' ').trim();
+		// 电压后缀必须位于型号末尾：AMS1117-3.3 / LM2596-5.0 / MP1584-3.3V；避免把 USBLC6-2SC6 的 "-2" 当成 2V
+		var head = s.split('/')[0].trim();
+		var m = /[-_ ](\d{1,2}(?:\.\d{1,2})?)\s*V?\s*$/.exec(head);
+		if (m) {
+			var v = parseFloat(m[1]);
+			if (v >= 0.5 && v <= 36) return v;
+		}
+		// 兼容 78M05 / 78L05 / 7805 这类传统命名
+		m = /\b(?:78|79)L?M?(\d{2})\b/.exec(head);
+		if (m) { var v2 = parseInt(m[1], 10); if (v2 >= 5 && v2 <= 36) return v2; }
+		return null;
+	}
+
+	function voltageFromNetName(net) {
+		var n = upper(net);
+		if (/VBUS|USB_?5V|VUSB/.test(n)) return 5;
+		if (/VBAT/.test(n)) return 3.7;
+		var m = /(?:^|[^0-9A-Z])(\d)[V\.](\d)(?!\d)/.exec(n);
+		if (m) return parseFloat(m[1] + '.' + m[2]);
+		m = /(?:^|[^0-9A-Z])(\d{1,2})V(?![0-9])/.exec(n);
+		if (m) { var v = parseInt(m[1], 10); if (v >= 1 && v <= 48) return v; }
+		return null;
+	}
+
+	function isGroundNet(net) {
+		return /^(GND|AGND|DGND|PGND|EARTH|VSS|VSSA|0V)/i.test(upper(net)) || /GND|VSS/i.test(upper(net));
+	}
+
+	function isPowerNetName(net) {
+		if (!net || isGroundNet(net)) return false;
+		return voltageFromNetName(net) !== null || /^(VCC|VDD|VIN|VBUS|VBAT|AVDD|DVDD|VREF|PWR|V_)/i.test(upper(net));
+	}
+
+	function fmtVolt(v) { return (Math.round(v * 100) / 100) + 'V'; }
+
+	function buildPowerTree(components) {
+		var list = Array.isArray(components) ? components : [];
+		var i, j;
+		var diags = [], classes = [];
+		for (i = 0; i < list.length; i++) {
+			diags.push(buildDiagnosis(list[i]));
+			classes.push(classifyComponent(list[i]));
+		}
+		function pinNets(d) {
+			var out = [];
+			for (var k = 0; k < d.pins.length; k++) {
+				var n = d.pins[k].net;
+				if (n && !isGroundNet(n) && out.indexOf(n) < 0) out.push(String(n));
+			}
+			return out;
+		}
+		function roleNets(d, re) {
+			var out = [];
+			for (var k = 0; k < d.pins.length; k++) {
+				var p = d.pins[k];
+				if (!p.net || isGroundNet(p.net)) continue;
+				if (re.test(String(p.role || '') + ' ' + String(p.net || ''))) {
+					if (out.indexOf(p.net) < 0) out.push(String(p.net));
+				}
+			}
+			return out;
+		}
+		var regs = [];    // 稳压/转换器
+		var fuses = [];   // 保险/自恢复保险
+		var protByNet = {}; // net -> [designator 标签]
+		var inductors = []; // {designator, a, b}
+		// 预扫描：先收集电感和保险，保证稳压器解析 SW 节点时能找到续流电感
+		for (i = 0; i < list.length; i++) {
+			var pc = list[i] || {};
+			var pd = diags[i], pcls = classes[i];
+			if (pcls.ruleId === 'inductor') {
+				var pn2 = pinNets(pd);
+				if (pn2.length >= 2) inductors.push({ designator: pd.designator, a: pn2[0], b: pn2[1] });
+			} else if (pcls.ruleId === 'fuse') {
+				var pn3 = pinNets(pd);
+				if (pn3.length >= 2) fuses.push({ designator: pd.designator, label: pd.partType, inNet: pn3[0], outNet: pn3[1] });
+			}
+		}
+		for (i = 0; i < list.length; i++) {
+			var c = list[i] || {};
+			var d = diags[i], cls = classes[i];
+			var rid = cls.ruleId;
+			if (rid === 'inductor' || rid === 'fuse') continue;
+			if (rid === 'tvs-zener' || rid === 'varistor' || rid === 'diode-schottky-rect') {
+				var pn = pinNets(d);
+				for (j = 0; j < pn.length; j++) {
+					if (!protByNet[pn[j]]) protByNet[pn[j]] = [];
+					if (pn[j] && rid === 'tvs-zener') protByNet[pn[j]].push(d.designator + ' ' + d.partType);
+				}
+				if (rid === 'tvs-zener' || rid === 'varistor') continue;
+			}
+			if (rid !== 'ldo' && rid !== 'dcdc-buck' && rid !== 'charge') continue;
+			// 稳压/充电 IC 只认 IC 位号前缀（U/IC/VR/REG/PS…），避免电阻等被误当稳压器
+			var rp = prefixOf(d.designator);
+			if (rp && !/^(U|IC|VR|REG|PS|PU|DC|LDO|PMIC|PWR)/.test(rp)) continue;
+
+			var pNets = pinNets(d);
+			if (!pNets.length) continue;
+			var inNet = '', outNet = '', swNet = '', outV = null, vText = '';
+			if (rid === 'ldo') {
+				var li = roleNets(d, /VIN|IN\b|输入/i);
+				var lo = roleNets(d, /VOUT|OUT\b|输出/i);
+				inNet = li[0] || '';
+				outNet = lo[0] || '';
+				if (!inNet || !outNet) {
+					// 兜底：按网络名电压高低排序，输入取较高者，输出取较低者
+					var sorted = pNets.slice().sort(function (a, b) { return (voltageFromNetName(b) || 0) - (voltageFromNetName(a) || 0); });
+					if (!inNet) inNet = sorted[0];
+					if (!outNet) {
+						for (var s2 = 0; s2 < sorted.length; s2++) { if (sorted[s2] !== inNet) { outNet = sorted[s2]; break; } }
+					}
+				}
+				outV = voltageFromPart(d.name) || voltageFromPart(d.manufacturerId);
+				if (outV === null) outV = voltageFromNetName(outNet);
+				if (outV !== null) vText = fmtVolt(outV);
+				else if (/ADJ/i.test(d.name)) vText = 'ADJ 可调（1.25V×(1+R2/R1)）';
+				else vText = '按型号确认';
+			} else if (rid === 'dcdc-buck') {
+				var sw = roleNets(d, /SW|LX|PH|SWITCH|VSW/i);
+				swNet = sw[0] || '';
+				for (j = 0; j < inductors.length && !outNet; j++) {
+					if (inductors[j].a === swNet) outNet = inductors[j].b;
+					else if (inductors[j].b === swNet) outNet = inductors[j].a;
+				}
+				var vo = roleNets(d, /VOUT|OUT\b/i);
+				if (!outNet) outNet = vo[0] || '';
+				if (!outNet) {
+					for (j = 0; j < pNets.length; j++) {
+						if (pNets[j] !== swNet && isPowerNetName(pNets[j]) && pNets[j] !== inNet) { outNet = pNets[j]; break; }
+					}
+				}
+				var vi = roleNets(d, /VIN|IN\b/i);
+				inNet = vi[0] || '';
+				if (!inNet) {
+					var best = -1;
+					for (j = 0; j < pNets.length; j++) {
+						if (pNets[j] === outNet || pNets[j] === swNet) continue;
+						var vv = voltageFromNetName(pNets[j]);
+						if (vv !== null && vv > best && isPowerNetName(pNets[j])) { best = vv; inNet = pNets[j]; }
+					}
+				}
+				if (!inNet) inNet = pNets.filter(function (n) { return n !== outNet && n !== swNet; })[0] || '';
+				outV = voltageFromNetName(outNet);
+				vText = outV !== null ? (fmtVolt(outV) + '（按网络名，需结合 FB 分压核对）') : '可调（VFB×(1+R上/R下)）';
+			} else if (rid === 'charge') {
+				inNet = (roleNets(d, /VIN|VBUS|IN\b|输入/i)[0]) || pNets[0] || '';
+				outNet = (roleNets(d, /BAT|电池/i)[0]) || pNets.filter(function (n) { return n !== inNet; })[0] || '';
+				vText = '4.2V（锂电充满）';
+			}
+			regs.push({
+				designator: d.designator, kind: rid, label: d.partType,
+				inNet: inNet, outNet: outNet, swNet: swNet, outV: outV, voltageText: vText,
+			});
+		}
+
+		// 建立电源网络节点
+		var railMap = {};
+		function ensureRail(net) {
+			if (!railMap[net]) {
+				railMap[net] = {
+					net: net,
+					voltage: voltageFromNetName(net),
+					sources: [], feeders: [], protections: [], loads: [],
+				};
+			}
+			return railMap[net];
+		}
+		// 稳压器：确保输入/输出网络都建节点，并挂 feeder
+		for (i = 0; i < regs.length; i++) {
+			var r = regs[i];
+			if (r.outNet) {
+				var ro = ensureRail(r.outNet);
+				ro.feeders.push({ designator: r.designator, kind: r.kind, label: r.label, from: r.inNet, voltageText: r.voltageText });
+			}
+			if (r.inNet) ensureRail(r.inNet);
+		}
+		// 保险：inNet -> outNet
+		var fuseEdges = [];
+		for (i = 0; i < fuses.length; i++) {
+			var f = fuses[i];
+			if (!isPowerNetName(f.inNet) && !isPowerNetName(f.outNet)) continue;
+			var fi = ensureRail(f.inNet), fo = ensureRail(f.outNet);
+			fo.feeders.push({ designator: f.designator, kind: 'fuse', label: f.label, from: f.inNet, voltageText: '' });
+			fi.net = fi.net;
+			fuseEdges.push({ from: f.inNet, to: f.outNet, designator: f.designator, label: f.label });
+		}
+		// 保护器件、连接器、负载
+		for (i = 0; i < list.length; i++) {
+			var cc = list[i] || {};
+			var dd = diags[i], cl = classes[i];
+			if (cl.ruleId === 'ldo' || cl.ruleId === 'dcdc-buck' || cl.ruleId === 'charge' || cl.ruleId === 'fuse' || cl.ruleId === 'inductor') continue;
+			var nn = pinNets(dd);
+			for (j = 0; j < nn.length; j++) {
+				var netName = nn[j];
+				if (!isPowerNetName(netName)) continue;
+				var rail = ensureRail(netName);
+				if ((cl.ruleId === 'connector' || cl.ruleId === 'connector-generic') && !/^(TP|MH|FID)/.test(prefixOf(dd.designator))) {
+					rail.sources.push({ designator: dd.designator, label: dd.partType + (dd.name ? ' ' + dd.name : '') });
+				} else if (cl.ruleId === 'tvs-zener' || cl.ruleId === 'varistor') {
+					rail.protections.push({ designator: dd.designator, label: dd.partType });
+				} else if (cl.catId !== 'passive' && cl.ruleId !== 'testpoint' && cl.ruleId !== 'switch') {
+					if (!rail.loads.some(function (x) { return x.designator === dd.designator; })) {
+						rail.loads.push({ designator: dd.designator, label: dd.partType });
+					}
+				}
+			}
+		}
+		// 深度：从没有上游 feeder 的网络出发 BFS
+		var rails = Object.keys(railMap).map(function (k) { return railMap[k]; }).filter(function (r) {
+			return r.feeders.length || r.sources.length || r.protections.length || r.loads.length >= 2;
+		});
+		var byNet = railMap;
+		for (i = 0; i < rails.length; i++) rails[i].depth = -1;
+		var queue = [];
+		for (i = 0; i < rails.length; i++) {
+			if (!rails[i].feeders.length) { rails[i].depth = 0; queue.push(rails[i]); }
+		}
+		// 兜底：全是环时从第一个开始
+		if (!queue.length && rails.length) { rails[0].depth = 0; queue.push(rails[0]); }
+		while (queue.length) {
+			var cur = queue.shift();
+			for (i = 0; i < regs.length; i++) {
+				var rg = regs[i];
+				if (rg.inNet === cur.net && rg.outNet && byNet[rg.outNet] && byNet[rg.outNet].depth < 0) {
+					byNet[rg.outNet].depth = cur.depth + 1; queue.push(byNet[rg.outNet]);
+				}
+			}
+			for (i = 0; i < fuseEdges.length; i++) {
+				if (fuseEdges[i].from === cur.net && byNet[fuseEdges[i].to] && byNet[fuseEdges[i].to].depth < 0) {
+					byNet[fuseEdges[i].to].depth = cur.depth + 1; queue.push(byNet[fuseEdges[i].to]);
+				}
+			}
+		}
+		for (i = 0; i < rails.length; i++) { if (rails[i].depth < 0) rails[i].depth = 0; }
+		rails.sort(function (a, b) {
+			if (a.depth !== b.depth) return a.depth - b.depth;
+			var va = a.voltage === null ? -1 : a.voltage, vb = b.voltage === null ? -1 : b.voltage;
+			return vb - va;
+		});
+		// 上电测量顺序
+		var steps = [];
+		for (i = 0; i < rails.length; i++) {
+			var rl = rails[i];
+			var vText2 = rl.voltage !== null ? '约 ' + fmtVolt(rl.voltage) : '电压未知（按网络名无法判断）';
+			// 若 feeder 是稳压器，优先用其带出来的电压说明
+			for (j = 0; j < rl.feeders.length; j++) {
+				var fdk = rl.feeders[j].kind;
+				if (rl.feeders[j].voltageText && (fdk === 'ldo' || fdk === 'charge' || (fdk === 'dcdc-buck' && rl.voltage === null))) {
+					vText2 = rl.feeders[j].voltageText; break;
+				}
+			}
+			var srcText = '';
+			if (rl.sources.length) srcText = ' 输入口：' + rl.sources.map(function (s) { return s.designator; }).join('/');
+			var feedText = '';
+			if (rl.feeders.length) {
+				feedText = ' ← ' + rl.feeders.map(function (fd) {
+					return fd.designator + ' ' + fd.label + (fd.from ? '（' + fd.from + ' → ' + rl.net + '）' : '');
+				}).join('；');
+			}
+			var loadText = rl.loads.length ? ' 负载：' + rl.loads.slice(0, 6).map(function (l) { return l.designator; }).join(' ') + (rl.loads.length > 6 ? ' 等' + rl.loads.length + '个' : '') : '';
+			var locDes = '';
+			if (rl.feeders.length) locDes = rl.feeders[rl.feeders.length - 1].designator;
+			else if (rl.sources.length) locDes = rl.sources[0].designator;
+			else if (rl.loads.length) locDes = rl.loads[0].designator;
+			steps.push({
+				step: i + 1,
+				net: rl.net,
+				voltageText: vText2,
+				text: '量 ' + rl.net + '（' + vText2 + '）' + srcText + feedText + loadText,
+				designator: locDes,
+				depth: rl.depth,
+			});
+		}
+		var warnings = [];
+		if (!regs.length) warnings.push('未识别到稳压器（LDO/DC-DC/充电管理）：电源树仅按网络名列出电源网络。');
+		if (!steps.length) warnings.push('未识别到电源网络（VCC/VDD/3V3/5V 等）。');
+		return { rails: rails, steps: steps, regs: regs, warnings: warnings };
+	}
+
 	var API = {
 		CATEGORIES: CATEGORIES,
 		CAT_MAP: CAT_MAP,
@@ -1078,6 +1557,12 @@
 		analyzeBoard: analyzeBoard,
 		formatSummary: formatSummary,
 		prefixOf: prefixOf,
+		indexNets: indexNets,
+		traceNet: traceNet,
+		mapStepsToPins: mapStepsToPins,
+		buildPowerTree: buildPowerTree,
+		voltageFromNetName: voltageFromNetName,
+		voltageFromPart: voltageFromPart,
 	};
 
 	global.AnatomyCore = API;
@@ -1110,6 +1595,16 @@
 			edaOk: false,
 			loading: false,
 			lastEdaSel: '',
+			// 网络追踪 / 步骤标注 / 电源树
+			tab: 'parts',
+			activeNet: '',
+			netSeq: 0,
+			activeStep: -1,
+			stepMarkers: false,
+			markerCompId: '',
+			stepDone: {},
+			stepMap: [],
+			powerTree: null,
 		};
 
 		// ---------------- 小工具 ----------------
@@ -1220,8 +1715,11 @@
 			state.board.w = state.board.maxX - state.board.minX;
 			state.board.h = state.board.maxY - state.board.minY;
 			state.selectedId = null; state.hoverId = null; state.view.ready = false;
+			state.activeNet = ''; state.activeStep = -1; state.markerCompId = ''; state.stepMap = []; state.powerTree = null;
 			if (boardName) $('boardName').textContent = boardName;
-			renderStats(); renderLegend(); renderList(); renderDetail(); fitView(); draw();
+			renderStats(); renderLegend(); renderList();
+			if (state.tab === 'power') renderPowerTree();
+			renderDetail(); fitView(); draw();
 		}
 
 		function renderStats() {
@@ -1309,10 +1807,14 @@
 		function renderDetail() {
 			var el = $('detail');
 			var c = state.selectedId ? state.byId[state.selectedId] : null;
+			var netHtml = buildNetPanelHtml();
 			if (!c) {
-				el.innerHTML = '<div class="empty"><div class="big">未选择元件</div>' +
+				state.stepMap = [];
+				el.innerHTML = netHtml + '<div class="empty"><div class="big">未选择元件</div>' +
 					'在中间板图上点一个元件，或从左侧列表选择，<br/>这里会显示：<br/><b style="color:#d7ecff">它是什么 · 在电路里的作用 · 怎么测、怎么判断好坏</b><br/><br/>' +
-					'支持搜索位号/型号/网络，例：<br/>“<span style="color:#38f2ff">U1</span>”“<span style="color:#38f2ff">AMS1117</span>”“<span style="color:#38f2ff">GND</span>”</div>';
+					'支持搜索位号/型号/网络，例：<br/>“<span style="color:#38f2ff">U1</span>”“<span style="color:#38f2ff">AMS1117</span>”“<span style="color:#38f2ff">GND</span>”<br/><br/>' +
+					'<span style="color:#7f9db9">点右栏引脚表里的网络名可高亮整条网络并追踪同网络；<br/>左上角「电源树」查看上电测量顺序。</span></div>';
+				if (state.activeNet) fillNetLength();
 				return;
 			}
 			var d = c.diag;
@@ -1324,8 +1826,26 @@
 			if (d.x !== null && d.y !== null) kv += '<span>坐标</span><b>X ' + d.x.toFixed(1) + ' , Y ' + d.y.toFixed(1) + ' (mil)</b>';
 			kv += '<span>所在层</span><b>' + esc(d.layerText) + '</b>';
 
+			var stepMap = core.mapStepsToPins(d);
+			state.stepMap = stepMap;
+			var doneCount = 0;
 			var checks = '';
-			for (var i = 0; i < d.checks.length; i++) checks += '<li>' + esc(d.checks[i]) + '</li>';
+			for (var i = 0; i < d.checks.length; i++) {
+				var sm = stepMap[i] || { matched: false, pins: [], nets: [] };
+				var isDone = !!state.stepDone[c.id + ':' + i];
+				if (isDone) doneCount++;
+				var pinHint = sm.matched && sm.pins.length
+					? '对应焊盘 #' + sm.pins.join(' #') + (sm.nets.length ? '（' + sm.nets.join(' / ') + '）' : '')
+					: '该步骤为通用排查说明，未匹配到具体焊盘';
+				checks += '<li class="step' + (state.activeStep === i ? ' active' : '') + (isDone ? ' done' : '') + (sm.matched ? '' : ' no-pin') + '" data-step="' + i + '" title="' + esc('点击定位：' + pinHint) + '">' +
+					'<span class="step-tools">' +
+						'<button class="step-go" data-step-go="' + i + '" title="在画布定位并高亮该步骤的焊盘">定位</button>' +
+						'<button class="step-done' + (isDone ? ' on' : '') + '" data-step-done="' + i + '" title="标记该步已测 / 待测">' + (isDone ? '✓ 已测' : '☐ 待测') + '</button>' +
+					'</span>' +
+					esc(d.checks[i]) +
+					(sm.matched && sm.pins.length ? '<div class="step-pin">→ ' + esc(pinHint) + '</div>' : '') +
+				'</li>';
+			}
 			var faults = '';
 			for (var f = 0; f < d.faults.length; f++) faults += '<li>' + esc(d.faults[f]) + '</li>';
 			var notes = '';
@@ -1336,7 +1856,10 @@
 				pinsHtml = '<div class="pin-wrap"><table class="pins"><thead><tr><th>脚</th><th>网络</th><th>角色/判断</th></tr></thead><tbody>';
 				for (var p = 0; p < d.pins.length; p++) {
 					var pin = d.pins[p];
-					pinsHtml += '<tr><td>#' + esc(pin.number || '—') + '</td><td class="net" title="' + esc(pin.net) + '">' + esc(pin.net || 'NC') + '</td><td class="role">' + esc(pin.role) + '</td></tr>';
+					var netOn = pin.net && state.activeNet === pin.net;
+					pinsHtml += '<tr><td>#' + esc(pin.number || '—') + '</td>' +
+						'<td class="net' + (pin.net ? ' net-link' + (netOn ? ' on' : '') : '') + '"' + (pin.net ? ' data-net="' + esc(pin.net) + '"' : '') + ' title="' + esc(pin.net ? pin.net + ' · 点击高亮整条网络并追踪同网络' : '未连接') + '">' + esc(pin.net || 'NC') + '</td>' +
+						'<td class="role">' + esc(pin.role) + '</td></tr>';
 				}
 				pinsHtml += '</tbody></table></div>';
 			} else {
@@ -1347,6 +1870,7 @@
 			for (var t = 0; t < d.tips.length; t++) tips += '<div>· ' + esc(d.tips[t]) + '</div>';
 
 			el.innerHTML =
+				netHtml +
 				'<div class="d-head">' +
 					'<div class="d-des">' + esc(d.designator) + '</div>' +
 					'<div class="d-name">' + (esc(d.name) || '<span style="color:#7f9db9">（无型号/值）</span>') + '</div>' +
@@ -1361,11 +1885,36 @@
 					'</div>' +
 				'</div>' +
 				'<div class="sec"><div class="sec-title">它的作用</div><p>' + esc(d.purpose) + '</p>' + notes + '</div>' +
-				'<div class="sec"><div class="sec-title">辅助判断 · 怎么测</div><ol class="checks">' + checks + '</ol></div>' +
+				'<div class="sec"><div class="sec-title">辅助判断 · 怎么测' +
+					'<span class="sec-tools"><span style="color:#7f9db9;font-size:10px">已测 ' + doneCount + '/' + d.checks.length + '</span>' +
+					'<button class="mini' + (state.stepMarkers ? ' on' : '') + '" data-action="toggleMarkers" title="' + esc(state.edaOk ? '把步骤编号标注到 EDA 画布（只读叠加，不改板）；切换元件自动清除' : '离线预览：在中间板图上显示步骤编号，在嘉立创EDA中会标注到真实画布') + '">' + (state.stepMarkers ? '● 画布标注已开' : '画布标注') + '</button></span></div>' +
+					'<ol class="checks">' + checks + '</ol>' +
+					'<div class="tips"><div>· 点某一步：定位并高亮对应焊盘；点「待测」勾选已测进度。</div></div></div>' +
 				'<div class="sec"><div class="sec-title">常见故障</div><ul class="faults">' + faults + '</ul></div>' +
 				'<div class="sec"><div class="sec-title">引脚与网络</div>' + pinsHtml + '</div>' +
 				'<div class="tips">' + tips + '</div>' +
 				'<div class="disclaimer">※ 以上为内置规则库给出的通用工程经验（按位号前缀 + 型号关键词匹配），用于辅助定位与排查；具体参数与极限值以器件手册和实测为准。</div>';
+			if (state.activeNet) fillNetLength();
+		}
+
+		// 网络追踪面板 HTML
+		function buildNetPanelHtml() {
+			if (!state.activeNet) return '';
+			var net = state.activeNet;
+			var ni = core.traceNet(state.comps, net);
+			var rows = '';
+			for (var q = 0; q < ni.pins.length; q++) {
+				var np = ni.pins[q];
+				rows += '<div class="net-row" data-net-pin="' + esc(np.designator) + '" data-net-pinnum="' + esc(np.pin) + '" title="点击定位到 ' + esc(np.designator + '.' + np.pin) + '">' +
+					'<span class="k" style="color:' + esc(np.color || '#d7ecff') + '">' + esc(np.designator) + '.' + esc(np.pin || '?') + '</span>' +
+					'<span class="r">' + esc(np.partType || '') + '</span><span class="go">定位 ▸</span></div>';
+			}
+			return '<div class="net-panel" id="netPanel">' +
+				'<div class="net-head"><span class="net-name">⇄ ' + esc(net) + '</span><button class="net-close" data-action="closeNet" title="取消高亮并关闭">✕</button></div>' +
+				'<div class="net-meta"><b>' + ni.compCount + '</b> 个元件 · <b>' + ni.pinCount + '</b> 个引脚 · 长度 <b id="netLen">…</b></div>' +
+				(rows ? '<div class="net-list">' + rows + '</div>' : '<div class="net-empty">该网络没有已读取的引脚（可能是铜皮 / 未连接焊盘）</div>') +
+				'<div class="tips"><div>· 点任一引脚行 → 在 EDA 画布选中并缩放到该焊盘；点引脚表网络名可切换。</div></div>' +
+			'</div>';
 		}
 
 		// ---------------- 板图绘制 ----------------
@@ -1467,6 +2016,59 @@
 					drawComp(c, c.id === state.selectedId, c.id === state.hoverId, s, selected);
 				}
 			}
+
+			// —— 板图叠加①：当前高亮网络（同网络的所有引脚与相关元件） ——
+			if (state.activeNet) {
+				var netPts = [];
+				for (var ci2 = 0; ci2 < state.comps.length; ci2++) {
+					var cc2 = state.comps[ci2];
+					var onNet = false;
+					for (var pi2 = 0; pi2 < cc2.diag.pins.length; pi2++) {
+						var pp2 = cc2.diag.pins[pi2];
+						if (pp2.net === state.activeNet) {
+							onNet = true;
+							if (typeof pp2.x === 'number' && typeof pp2.y === 'number') netPts.push(pp2);
+						}
+					}
+					if (onNet) {
+						var nb1 = toScreen(cc2.bbox.x, cc2.bbox.y + cc2.bbox.h), nb2 = toScreen(cc2.bbox.x + cc2.bbox.w, cc2.bbox.y);
+						roundRect(ctx, nb1.x - 3, nb1.y - 3, nb2.x - nb1.x + 6, nb2.y - nb1.y + 6, 4);
+						ctx.strokeStyle = 'rgba(255, 177, 74, 0.95)'; ctx.lineWidth = 1.4; ctx.stroke();
+					}
+				}
+				for (var k2 = 0; k2 < netPts.length; k2++) {
+					var sp = toScreen(netPts[k2].x, netPts[k2].y);
+					ctx.beginPath(); ctx.arc(sp.x, sp.y, 6.5, 0, Math.PI * 2);
+					ctx.strokeStyle = '#ffb14a'; ctx.lineWidth = 2; ctx.stroke();
+					ctx.beginPath(); ctx.arc(sp.x, sp.y, 2.2, 0, Math.PI * 2); ctx.fillStyle = '#ffe0b8'; ctx.fill();
+				}
+			}
+
+			// —— 板图叠加②：测量步骤编号（与 EDA 画布标注同源） ——
+			if (state.stepMarkers && selected && state.stepMap && state.stepMap.length) {
+				for (var si2 = 0; si2 < state.stepMap.length; si2++) {
+					var st2 = state.stepMap[si2];
+					if (!st2 || !st2.matched) continue;
+					var coords2 = stepCoords(selected, st2, true);
+					if (!coords2.length) continue;
+					var act2 = state.activeStep === si2;
+					var dn2 = !!state.stepDone[selected.id + ':' + si2];
+					for (var c3 = 0; c3 < coords2.length; c3++) {
+						var sc = toScreen(coords2[c3].x, coords2[c3].y);
+						ctx.beginPath(); ctx.arc(sc.x, sc.y, act2 ? 11 : 7, 0, Math.PI * 2);
+						ctx.strokeStyle = dn2 ? 'rgba(57,230,160,.95)' : (act2 ? '#38f2ff' : 'rgba(255,177,74,.95)');
+						ctx.lineWidth = act2 ? 2.4 : 1.6; ctx.stroke();
+					}
+					var anc = toScreen(coords2[0].x, coords2[0].y);
+					var bx2 = anc.x - 9, by2 = anc.y - 20;
+					ctx.beginPath(); ctx.arc(bx2, by2, 9, 0, Math.PI * 2);
+					ctx.fillStyle = dn2 ? 'rgba(57,230,160,.95)' : (act2 ? '#38f2ff' : '#ffb14a'); ctx.fill();
+					ctx.fillStyle = '#04121c';
+					ctx.font = '700 10px ' + getComputedStyle(document.body).fontFamily;
+					ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+					ctx.fillText(String(si2 + 1), bx2, by2 + 0.5);
+				}
+			}
 		}
 
 		function drawComp(c, isSel, isHover, s, selected) {
@@ -1549,12 +2151,24 @@
 				if (opts.locate) locate(state.byId[id]);
 				return;
 			}
+			var prevId = state.selectedId;
 			state.selectedId = id || null;
+			state.activeStep = -1;
 			var prev = document.querySelector('.item.sel');
 			if (prev) prev.classList.remove('sel');
 			if (id) {
 				var el = document.querySelector('.item[data-id="' + String(id).replace(/"/g, '\\"') + '"]');
 				if (el) { el.classList.add('sel'); if (el.scrollIntoView) { try { el.scrollIntoView({ block: 'nearest' }); } catch (e) {} } }
+			}
+			// 切换元件：清除旧元件的画布标注；若"画布标注"开着则为新元件重画
+			if (prevId !== id) {
+				if (state.stepMarkers && id && state.edaOk) {
+					state.markerCompId = id;
+					pushMarkersToEda(state.byId[id], -1);
+				} else if (state.markerCompId || state.edaOk) {
+					state.markerCompId = '';
+					clearEdaMarkers();
+				}
 			}
 			renderDetail();
 			draw();
@@ -1566,7 +2180,346 @@
 			try { eda.pcb_SelectControl.clearSelected(); } catch (e) {}
 			try { eda.pcb_SelectControl.doSelectPrimitives([c.primitiveId]); } catch (e) {}
 			try { eda.dmt_EditorControl.zoomTo(num(c.x), num(c.y), 4); } catch (e) {}
+			if (state.activeNet) edaHighlightNet(state.activeNet);
 			setStatus('● 已定位 ' + c.designator, 'ok', '已在 EDA 画布选中并缩放到该元件');
+		}
+
+		// ---------------- 网络高亮 / 同网络追踪 ----------------
+		async function edaHighlightNet(net) {
+			if (!state.edaOk || !net) return false;
+			try {
+				if (eda.pcb_Net && typeof eda.pcb_Net.highlightNet === 'function') {
+					return !!(await eda.pcb_Net.highlightNet(net));
+				}
+			} catch (e) {}
+			return false;
+		}
+		async function edaUnhighlightNet(net) {
+			if (!state.edaOk || !net) return false;
+			try {
+				if (eda.pcb_Net && typeof eda.pcb_Net.unhighlightNet === 'function') {
+					return !!(await eda.pcb_Net.unhighlightNet(net));
+				}
+			} catch (e) {}
+			return false;
+		}
+		async function fillNetLength() {
+			var el0 = $('netLen'); if (!el0) return;
+			var net = state.activeNet, seq = state.netSeq;
+			if (!state.edaOk) { el0.textContent = '—（离线预览）'; return; }
+			var len = null;
+			try {
+				if (eda.pcb_Net && typeof eda.pcb_Net.getNetLength === 'function') {
+					var v = await eda.pcb_Net.getNetLength(net);
+					if (typeof v === 'number' && isFinite(v)) len = v;
+				}
+			} catch (e) {}
+			if (state.netSeq !== seq) return;
+			var el = $('netLen'); if (!el) return;
+			if (len === null) { el.textContent = '未返回'; return; }
+			el.textContent = (Math.round(len * 10) / 10).toLocaleString('zh-CN') + ' mil';
+		}
+		async function openNet(net) {
+			net = String(net || '');
+			if (!net) return;
+			var prev = state.activeNet;
+			if (prev && prev !== net) edaUnhighlightNet(prev);
+			state.activeNet = net;
+			state.activeStep = -1;
+			state.netSeq++;
+			if (state.tab === 'power') renderPowerTree();
+			renderDetail();
+			draw();
+			var info = core.traceNet(state.comps, net);
+			if (state.edaOk) {
+				var okEda = await edaHighlightNet(net);
+				setStatus('● 已高亮网络 ' + net, okEda ? 'ok' : 'warn',
+					'同网络 ' + info.compCount + ' 个元件 / ' + info.pinCount + ' 个引脚' +
+					(okEda ? ' · EDA 画布已高亮整条网络' : ' · EDA highlightNet 未返回成功，已在板图用橙框/橙圈标出'));
+			} else {
+				setStatus('● 网络 ' + net, 'ok', '离线预览：已在板图用橙框/橙圈标出同网络 ' + info.compCount + ' 个元件 / ' + info.pinCount + ' 个引脚');
+			}
+			fillNetLength();
+		}
+		async function closeNet() {
+			var net = state.activeNet;
+			state.activeNet = '';
+			state.netSeq++;
+			if (net) await edaUnhighlightNet(net);
+			if (state.tab === 'power') renderPowerTree();
+			renderDetail();
+			draw();
+			setStatus('● 已取消网络高亮' + (net ? '（' + net + '）' : ''), 'ok', '');
+		}
+		function locatePin(des, pinNum, net) {
+			var c = state.byDesignator[des];
+			if (!c) { setStatus('… 未找到元件 ' + des, 'warn', '该引脚所属元件不在当前读取列表中'); return; }
+			var pin = null;
+			for (var i = 0; i < c.diag.pins.length; i++) {
+				if (String(c.diag.pins[i].number) === String(pinNum)) { pin = c.diag.pins[i]; break; }
+			}
+			state.lastEdaSel = c.primitiveId;
+			if (state.selectedId !== c.id) select(c.id);
+			if (state.edaOk) {
+				try { eda.pcb_SelectControl.clearSelected(); } catch (e) {}
+				try { eda.pcb_SelectControl.doSelectPrimitives([c.primitiveId]); } catch (e) {}
+				var tx = pin && typeof pin.x === 'number' ? pin.x : c.x;
+				var ty = pin && typeof pin.y === 'number' ? pin.y : c.y;
+				try { eda.dmt_EditorControl.zoomTo(num(tx), num(ty), 8); } catch (e) {}
+				if (net && state.activeNet === net) edaHighlightNet(net);
+				setStatus('● 已定位 ' + des + (pinNum ? '.' + pinNum : ''), 'ok', '网络 ' + (net || (pin && pin.net) || '—') + ' · 已缩放到该焊盘');
+			} else {
+				setStatus('● 已选中 ' + des + (pinNum ? '.' + pinNum : ''), 'ok', '离线预览：已在板图高亮该元件与网络');
+			}
+			draw();
+		}
+		function locateDesignator(des, label) {
+			var c = state.byDesignator[des];
+			if (!c) { setStatus('… 未找到元件 ' + (des || '—'), 'warn', label || ''); return false; }
+			state.lastEdaSel = c.primitiveId;
+			if (state.selectedId !== c.id) select(c.id);
+			if (state.edaOk) {
+				try { eda.pcb_SelectControl.clearSelected(); } catch (e) {}
+				try { eda.pcb_SelectControl.doSelectPrimitives([c.primitiveId]); } catch (e) {}
+				try { eda.dmt_EditorControl.zoomTo(num(c.x), num(c.y), 4); } catch (e) {}
+				if (state.activeNet) edaHighlightNet(state.activeNet);
+			}
+			setStatus('● ' + (label ? label + ' → ' : '已定位 ') + c.designator, 'ok', (c.name || c.cls.partType) + (state.edaOk ? ' · 已在 EDA 画布选中并缩放' : ' · 离线预览'));
+			draw();
+			return true;
+		}
+
+		// ---------------- 测量步骤 → 画布编号标注 ----------------
+		// 返回 [{ number, net, x, y }]；raw=true 时保留焊盘原始坐标（供板图叠加判断），否则无坐标时退回元件原点
+		function stepCoords(c, st, raw) {
+			var out = [];
+			if (!c || !st) return out;
+			for (var k = 0; k < st.pins.length; k++) {
+				for (var q = 0; q < c.diag.pins.length; q++) {
+					var dp = c.diag.pins[q];
+					if (String(dp.number) === String(st.pins[k])) {
+						var hasXY = typeof dp.x === 'number' && typeof dp.y === 'number';
+						if (raw && !hasXY) break;
+						out.push({
+							number: dp.number, net: dp.net, hasXY: hasXY,
+							x: hasXY ? dp.x : num(c.x), y: hasXY ? dp.y : num(c.y),
+						});
+						break;
+					}
+				}
+			}
+			return out;
+		}
+
+		// 7 段数码管：用线段拼出数字（INDICATOR 标记不支持文字）
+		function digitLineMarkers(digit, cx, topY, w, h) {
+			var t = Math.max(2, w * 0.2);
+			var L = cx - w / 2, R = cx + w / 2, T = topY, M = topY + h / 2, B = topY + h;
+			var SEG = {
+				'0': 'abcdef', '1': 'bc', '2': 'abged', '3': 'abgcd', '4': 'fgbc',
+				'5': 'afgcd', '6': 'afgecd', '7': 'abc', '8': 'abcdefg', '9': 'abfgcd',
+			};
+			var LINES = {
+				a: [L + t, T + t / 2, R - t, T + t / 2],
+				b: [R - t / 2, T + t, R - t / 2, M - t / 2],
+				c: [R - t / 2, M + t / 2, R - t / 2, B - t],
+				d: [L + t, B - t / 2, R - t, B - t / 2],
+				e: [L + t / 2, M + t / 2, L + t / 2, B - t],
+				f: [L + t / 2, T + t, L + t / 2, M - t / 2],
+				g: [L + t, M, R - t, M],
+			};
+			var on = SEG[String(digit)] || '';
+			var out = [];
+			for (var i = 0; i < on.length; i++) {
+				var s = LINES[on[i]];
+				if (s) out.push({ type: 'line', startX: s[0], startY: s[1], endX: s[2], endY: s[3] });
+			}
+			return out;
+		}
+
+		function buildStepMarkers(c, activeStep) {
+			var res = { markers: [], steps: [] };
+			if (!c) return res;
+			var map = core.mapStepsToPins(c.diag);
+			res.steps = map;
+			var anyXY = false;
+			for (var q = 0; q < c.diag.pins.length; q++) {
+				if (typeof c.diag.pins[q].x === 'number' && typeof c.diag.pins[q].y === 'number') { anyXY = true; break; }
+			}
+			for (var i = 0; i < map.length; i++) {
+				var st = map[i];
+				if (!st.matched) continue;
+				var coords = stepCoords(c, st, false);
+				if (!coords.length) continue;
+				if (!anyXY) coords = [{ number: st.pins[0], net: st.nets[0] || '', x: num(c.x), y: num(c.y) }];
+				var act = i === activeStep;
+				var done = !!state.stepDone[c.id + ':' + i];
+				for (var j = 0; j < coords.length; j++) {
+					var p = coords[j];
+					// 焊盘外圈：选中步骤双环，已测小环
+					res.markers.push({ type: 'circle', x: p.x, y: p.y, r: done ? 10 : (act ? 24 : 15) });
+					if (act) res.markers.push({ type: 'circle', x: p.x, y: p.y, r: 34 });
+				}
+				// 编号：画在第一个焊盘上方（PCB 坐标 Y 向上）
+				var label = String(i + 1);
+				var dw = 26, dh = 46, gap = 12;
+				var totalW = label.length * dw + (label.length - 1) * gap;
+				var startX = coords[0].x - totalW / 2;
+				var topY = coords[0].y + (act ? 82 : 46);
+				for (var d = 0; d < label.length; d++) {
+					var lines = digitLineMarkers(label.charAt(d), startX + d * (dw + gap) + dw / 2, topY, dw, dh);
+					for (var m = 0; m < lines.length; m++) res.markers.push(lines[m]);
+				}
+			}
+			return res;
+		}
+
+		async function clearEdaMarkers() {
+			if (!state.edaOk) return;
+			try {
+				if (eda.dmt_EditorControl && typeof eda.dmt_EditorControl.removeIndicatorMarkers === 'function') {
+					await eda.dmt_EditorControl.removeIndicatorMarkers();
+				}
+			} catch (e) {}
+		}
+		async function pushMarkersToEda(c, activeStep) {
+			if (!state.edaOk || !c) return false;
+			await clearEdaMarkers();
+			var res = buildStepMarkers(c, activeStep);
+			if (!res.markers.length) return false;
+			try {
+				if (eda.dmt_EditorControl && typeof eda.dmt_EditorControl.generateIndicatorMarkers === 'function') {
+					var ok = await eda.dmt_EditorControl.generateIndicatorMarkers(
+						res.markers,
+						{ r: 56, g: 242, b: 255, alpha: 1 },
+						2,
+						false
+					);
+					return !!ok;
+				}
+			} catch (e) {}
+			return false;
+		}
+		async function toggleStepMarkers() {
+			var c = state.selectedId ? state.byId[state.selectedId] : null;
+			state.stepMarkers = !state.stepMarkers;
+			if (state.stepMarkers) {
+				if (state.edaOk && c) {
+					state.markerCompId = c.id;
+					var ok = await pushMarkersToEda(c, state.activeStep);
+					setStatus(ok ? '● 已把测量步骤编号标注到 EDA 画布' : '● 画布标注未成功', ok ? 'ok' : 'warn',
+						ok ? '编号=步骤号；切换元件会自动清除并重画；只读叠加，不改 PCB' : 'EDA 未返回成功（可能当前版本不支持该接口）；中间板图仍会显示编号');
+				} else {
+					setStatus('● 画布标注已开（板图叠加）', 'ok', '离线预览：中间板图会显示步骤编号；在嘉立创EDA中会标注到真实画布');
+				}
+			} else {
+				state.markerCompId = '';
+				await clearEdaMarkers();
+				setStatus('● 已清除画布标注', 'ok', '');
+			}
+			renderDetail();
+			draw();
+		}
+		async function gotoStep(i) {
+			var c = state.selectedId ? state.byId[state.selectedId] : null;
+			if (!c) return;
+			var map = core.mapStepsToPins(c.diag);
+			var st = map[i];
+			state.activeStep = i;
+			if (state.edaOk) state.stepMarkers = true;
+			renderDetail();
+			draw();
+			if (!st || !st.matched) {
+				setStatus('● 第 ' + (i + 1) + ' 步为通用排查说明', 'warn', '未匹配到具体焊盘，已定位到元件 ' + c.designator + '，请结合器件手册检查');
+				locateDesignator(c.designator, '第 ' + (i + 1) + ' 步');
+				return;
+			}
+			var coords = stepCoords(c, st, false);
+			var target = coords.length ? coords[0] : null;
+			state.lastEdaSel = c.primitiveId;
+			if (state.edaOk) {
+				try { eda.pcb_SelectControl.clearSelected(); } catch (e) {}
+				try { eda.pcb_SelectControl.doSelectPrimitives([c.primitiveId]); } catch (e) {}
+				var zx = target ? target.x : num(c.x), zy = target ? target.y : num(c.y);
+				try { eda.dmt_EditorControl.zoomTo(num(zx), num(zy), 8); } catch (e) {}
+				var ok = await pushMarkersToEda(c, i);
+				if (state.activeNet) edaHighlightNet(state.activeNet);
+				setStatus('● 第 ' + (i + 1) + ' 步 → ' + c.designator + (target ? ' 焊盘 #' + target.number : ''), ok ? 'ok' : 'warn',
+					'已定位并高亮对应焊盘' + (st.nets && st.nets.length ? ' · 网络 ' + st.nets.join(' / ') : '') + (ok ? ' · 画布标注已同步' : ' · 但画布标注接口未成功'));
+			} else {
+				setStatus('● 第 ' + (i + 1) + ' 步 → ' + c.designator + ' 焊盘 #' + st.pins.join('、#'), 'ok', '离线预览：已在板图高亮对应焊盘');
+			}
+		}
+		function toggleStepDone(i) {
+			var c = state.selectedId ? state.byId[state.selectedId] : null;
+			if (!c) return;
+			var key = c.id + ':' + i;
+			state.stepDone[key] = !state.stepDone[key];
+			renderDetail();
+			draw();
+			var total = c.diag.checks.length, done = 0;
+			for (var k = 0; k < total; k++) if (state.stepDone[c.id + ':' + k]) done++;
+			setStatus('● ' + c.designator + ' 排查进度 ' + done + ' / ' + total, 'ok',
+				state.stepDone[key] ? '第 ' + (i + 1) + ' 步已标记为已测' : '第 ' + (i + 1) + ' 步恢复为待测');
+			if (state.stepMarkers && state.edaOk) pushMarkersToEda(c, state.activeStep);
+		}
+
+		// ---------------- 电源树与上电测量顺序 ----------------
+		function fmtV(v) { return (Math.round(v * 100) / 100) + 'V'; }
+		function renderPowerTree() {
+			var el = $('powerTree');
+			if (!el) return;
+			if (!state.comps.length) { el.innerHTML = '<div class="empty" style="padding:18px 6px">暂无元件数据</div>'; return; }
+			var tree = core.buildPowerTree(state.comps);
+			state.powerTree = tree;
+			var html = '';
+			for (var w = 0; w < tree.warnings.length; w++) html += '<div class="pt-warn">⚠ ' + esc(tree.warnings[w]) + '</div>';
+			if (tree.rails.length) {
+				html += '<div class="pt-head">电源树（按上电层级）</div>';
+				for (var i = 0; i < tree.rails.length; i++) {
+					var r = tree.rails[i];
+					var vTxt = r.voltage !== null ? '≈ ' + fmtV(r.voltage) : '';
+					for (var f = 0; f < r.feeders.length; f++) {
+						var fk = r.feeders[f].kind;
+						if (fk === 'ldo' || fk === 'charge') { vTxt = r.feeders[f].voltageText || vTxt; break; }
+					}
+					var indent = '';
+					for (var dpt = 0; dpt < r.depth; dpt++) indent += '<span style="opacity:.45">└ </span>';
+					var lines = '';
+					if (r.sources.length) lines += '<div class="pt-line">输入口：<b>' + esc(r.sources.map(function (s0) { return s0.designator; }).join(' / ')) + '</b></div>';
+					if (r.protections.length) lines += '<div class="pt-line">保护：<b>' + esc(r.protections.map(function (s0) { return s0.designator; }).join(' ')) + '</b></div>';
+					if (r.feeders.length) lines += '<div class="pt-line">来自：<b>' + esc(r.feeders.map(function (fd) { return fd.designator + ' ' + fd.label + (fd.from ? '（' + fd.from + '）' : ''); }).join('；')) + '</b></div>';
+					if (r.loads.length) lines += '<div class="pt-line">负载：<b>' + esc(r.loads.slice(0, 8).map(function (l0) { return l0.designator; }).join(' ') + (r.loads.length > 8 ? ' 等 ' + r.loads.length + ' 个' : '')) + '</b></div>';
+					var locDes = r.feeders.length ? r.feeders[r.feeders.length - 1].designator : (r.sources.length ? r.sources[0].designator : (r.loads.length ? r.loads[0].designator : ''));
+					html += '<div class="pt-node' + (state.activeNet === r.net ? ' on' : '') + '" data-rail="' + esc(r.net) + '" data-rail-des="' + esc(locDes) + '" title="点击在画布定位该级并高亮该电源网络">' +
+						'<div class="pt-top">' + indent + '<span class="pt-net">' + esc(r.net) + '</span>' + (vTxt ? '<span class="pt-v">' + esc(vTxt) + '</span>' : '') + '</div>' + lines +
+						'<div class="pt-acts">' +
+							'<button class="mini" data-rail-locate="' + esc(r.net) + '">定位这级</button>' +
+							'<button class="mini' + (state.activeNet === r.net ? ' on' : '') + '" data-rail-net="' + esc(r.net) + '">' + (state.activeNet === r.net ? '● 已高亮 · 点此关闭' : '高亮 + 同网络追踪') + '</button>' +
+						'</div></div>';
+				}
+			}
+			if (tree.steps.length) {
+				html += '<div class="pt-head">上电测量顺序</div>';
+				for (var s = 0; s < tree.steps.length; s++) {
+					var stp = tree.steps[s];
+					html += '<div class="pt-step" data-step-net="' + esc(stp.net) + '" data-step-des="' + esc(stp.designator) + '" title="点击定位到这一级"><span class="no">' + stp.step + '</span><span class="tx">' + esc(stp.text) + '</span></div>';
+				}
+			}
+			if (!tree.rails.length && !tree.steps.length) html = '<div class="empty" style="padding:18px 6px">未识别到电源网络</div>';
+			html += '<div class="tips"><div>· 上电顺序：输入口 → 保险/TVS/防反接 → 稳压/转换 → 各路 VCC/VDD；上电前先断电测各路对地阻值。</div><div>· 电压为按型号/网络名推断的<b>预期值</b>，以器件手册与实测为准。</div></div>';
+			el.innerHTML = html;
+		}
+		function switchTab(tab) {
+			state.tab = tab === 'power' ? 'power' : 'parts';
+			var isPower = state.tab === 'power';
+			$('tabParts').classList.toggle('on', !isPower);
+			$('tabPower').classList.toggle('on', isPower);
+			$('powerTree').style.display = isPower ? 'flex' : 'none';
+			$('list').style.display = isPower ? 'none' : '';
+			$('search').style.display = isPower ? 'none' : '';
+			$('legend').style.display = isPower ? 'none' : '';
+			if (isPower) renderPowerTree(); else renderList();
 		}
 
 		var drag = { on: false, x: 0, y: 0, moved: 0, tx: 0, ty: 0, id: null };
@@ -1650,11 +2603,30 @@
 			renderList();
 		});
 		$('detail').addEventListener('click', function (e) {
-			var btn = e.target && e.target.closest ? e.target.closest('[data-action]') : null;
-			if (!btn) return;
+			var t = e.target;
+			if (!t || !t.closest) return;
 			var c = state.selectedId ? state.byId[state.selectedId] : null;
-			if (!c) return;
+			// 勾选/取消"已测"
+			var doneBtn = t.closest('[data-step-done]');
+			if (doneBtn) { toggleStepDone(parseInt(doneBtn.getAttribute('data-step-done'), 10)); return; }
+			// 步骤"定位"按钮
+			var goBtn = t.closest('[data-step-go]');
+			if (goBtn) { gotoStep(parseInt(goBtn.getAttribute('data-step-go'), 10)); return; }
+			// 点步骤整行 → 定位并高亮该步焊盘
+			var stepLi = t.closest('li.step');
+			if (stepLi) { gotoStep(parseInt(stepLi.getAttribute('data-step'), 10)); return; }
+			// 引脚表网络名 → 高亮 + 同网络追踪
+			var netTd = t.closest('td.net-link');
+			if (netTd) { openNet(netTd.getAttribute('data-net')); return; }
+			// 网络追踪列表里的引脚行 → 定位该焊盘
+			var netRow = t.closest('.net-row');
+			if (netRow) { locatePin(netRow.getAttribute('data-net-pin'), netRow.getAttribute('data-net-pinnum'), state.activeNet); return; }
+			var btn = t.closest('[data-action]');
+			if (!btn) return;
 			var act = btn.getAttribute('data-action');
+			if (act === 'closeNet') { closeNet(); return; }
+			if (act === 'toggleMarkers') { toggleStepMarkers(); return; }
+			if (!c) return;
 			if (act === 'locate') locate(c);
 			if (act === 'copy') {
 				var text = core.formatSummary(c.diag);
@@ -1664,6 +2636,32 @@
 				} else { fallbackCopy(text); done(); }
 			}
 		});
+		$('powerTree').addEventListener('click', function (e) {
+			var t = e.target;
+			if (!t || !t.closest) return;
+			var netBtn = t.closest('[data-rail-net]');
+			if (netBtn) {
+				var n1 = netBtn.getAttribute('data-rail-net');
+				if (state.activeNet === n1) closeNet(); else openNet(n1);
+				return;
+			}
+			var stepEl = t.closest('.pt-step');
+			if (stepEl) {
+				var sdes = stepEl.getAttribute('data-step-des');
+				var snet = stepEl.getAttribute('data-step-net');
+				locateDesignator(sdes, '上电顺序 · 测 ' + snet);
+				return;
+			}
+			var node = t.closest('.pt-node');
+			if (node) {
+				var rnet = node.getAttribute('data-rail');
+				var rdes = node.getAttribute('data-rail-des');
+				locateDesignator(rdes, '电源 ' + rnet);
+				openNet(rnet);
+			}
+		});
+		$('tabParts').addEventListener('click', function () { switchTab('parts'); });
+		$('tabPower').addEventListener('click', function () { switchTab('power'); });
 		function fallbackCopy(text) {
 			try {
 				var ta = document.createElement('textarea');
