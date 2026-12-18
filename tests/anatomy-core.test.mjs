@@ -524,5 +524,40 @@ test('T20 v1.1.5：报告文件名带秒、写入「文档/PCB解剖台」子目
 	assert.match(v1Body, /setExtensionUserConfig\(LS_KEY_V1, ''\)/, '迁移完成后应清掉 sys_Storage 里的 v1 老键');
 	// 4) 构建产物里也包含以上改动与版本号
 	assert.match(ext, /var REPORT_SUBDIR = 'PCB解剖台'/);
-	assert.match(ext, /var ANATOMY_VERSION = '1\.1\.5'/, '构建产物应注入 1.1.5');
+	const curVer = JSON.parse(fs.readFileSync(path.join(root, 'extension.json'), 'utf-8')).version;
+	assert.match(ext, new RegExp(`var ANATOMY_VERSION = '${String(curVer).replace(/\./g, '\\.')}'`), `构建产物应注入当前版本号 ${curVer}`);
+});
+
+test('T21 v1.1.6：3D/2D 预览页支持（pcbView 菜单、预览→PCB 判定、临时切 PCB 读取并切回、预览页只读降级）', () => {
+	// 1) extension.json 增加 pcbView（PCB 预览，含 2D/3D 预览）顶部菜单
+	const cfg = JSON.parse(fs.readFileSync(path.join(root, 'extension.json'), 'utf-8'));
+	const menus = cfg.headerMenus || {};
+	assert.ok(Array.isArray(menus.pcbView) && menus.pcbView.length, '应声明 pcbView 顶部菜单');
+	assert.ok(menus.pcbView[0].menuItems.some(m => m.registerFn === 'openAnatomy'), 'pcbView 菜单应含「打开 PCB 解剖台」');
+	assert.ok(menus.pcb && menus.home, '原有 home / pcb 菜单不能丢');
+	// 2) 纯函数：uuid 命中 / 「3D PCB1」标题命中 / 只有一块板兜底 / 多板无法判定不猜
+	const pcbs = [{ uuid: 'a', name: 'PCB1' }, { uuid: 'b', name: 'PCB2' }];
+	assert.equal(core.resolvePreviewPcb(pcbs, 'b', '3D PCB1').name, 'PCB2');
+	assert.equal(core.resolvePreviewPcb(pcbs, '', '3D PCB1').name, 'PCB1');
+	assert.equal(core.resolvePreviewPcb(pcbs, '', '3D-PCB1').name, 'PCB1');
+	assert.equal(core.resolvePreviewPcb(pcbs, '', 'PCB2 3D 预览').name, 'PCB2');
+	assert.equal(core.resolvePreviewPcb(pcbs, '', 'PCB1 预览').name, 'PCB1');
+	assert.equal(core.resolvePreviewPcb(pcbs, '', '未知标签'), null, '多块板判不出时应返回 null，避免读错板');
+	assert.equal(core.resolvePreviewPcb([{ uuid: 'x', name: '主控板' }], '', '未知标签').name, '主控板');
+	assert.equal(core.resolvePreviewPcb([], '', '3D PCB1'), null);
+	// 3) 模板：识别预览文档、临时切到 PCB 标签读取、读完切回预览标签、临时打开的标签关掉
+	const tpl = fs.readFileSync(path.join(root, 'src/iframe-template.html'), 'utf-8');
+	assert.match(tpl, /PCB_3D_PREVIEW/);
+	assert.match(tpl, /getCurrentDocumentInfo/);
+	assert.match(tpl, /async function loadBoardData/);
+	const loadAt = tpl.indexOf('async function loadBoardData');
+	const loadBody = tpl.slice(loadAt, loadAt + 3200);
+	assert.match(loadBody, /activateDocument\(doc\.tabId\)/, '读完应切回原预览标签');
+	assert.match(loadBody, /closeDocument\(openedTabId\)/, '临时打开的 PCB 标签应关掉');
+	assert.match(tpl, /async function canvasAvailable/, '预览页的板图级高亮不应自动切标签');
+	assert.match(tpl, /async function canvasReady/, '「在 PCB 中定位」才允许切到 PCB 编辑页');
+	// 4) 构建产物里包含新逻辑
+	const built = fs.readFileSync(path.join(root, 'iframe/index.html'), 'utf-8');
+	assert.match(built, /async function loadBoardData/);
+	assert.match(built, /resolvePreviewPcb/);
 });

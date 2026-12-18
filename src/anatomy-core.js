@@ -1471,7 +1471,60 @@
 		return L.join('\n');
 	}
 
+	// 预览页（3D / 2D 预览标签）→ 找出它对应的 PCB 文档：预览页本身不是 PCB 编辑文档，
+	// 需要靠 uuid、标签页标题（如「3D PCB1」→ PCB1）或工程内唯一 PCB 来判定读哪块板。
+	// 返回 pcb 对象；多 PCB 且无法判定时返回 null（不猜，避免读错板）。
+	function previewTitleCandidates(title) {
+		var out = [];
+		function push(s) {
+			s = String(s === undefined || s === null ? '' : s).replace(/\s+/g, ' ').trim();
+			if (s && out.indexOf(s) < 0) out.push(s);
+		}
+		var t = String(title === undefined || title === null ? '' : title).replace(/\s+/g, ' ').trim();
+		if (!t) return out;
+		push(t);
+		// 「3D PCB1」「3D-PCB1」「3D：PCB1」→ 去掉前缀 3D
+		push(t.replace(/^\s*3D\s*[\-:：]?\s*/i, ''));
+		// 「PCB1 3D」「PCB1 3D 预览」「PCB1 预览」「PCB1(3D)」→ 去掉后缀标记
+		push(t.replace(/\s*[（(]?\s*(3D\s*)?(预览|preview)?\s*[）)]?\s*$/i, ''));
+		push(t.replace(/\s*[（(]?\s*3D\s*[）)]?\s*$/i, ''));
+		// 兜底：删掉所有 3D / 预览 字样
+		push(t.replace(/\b3D\b/gi, '').replace(/预览|preview/gi, ''));
+		return out;
+	}
+
+	function resolvePreviewPcb(pcbs, docUuid, tabTitle) {
+		var list = [];
+		var i;
+		if (pcbs && pcbs.length) {
+			for (i = 0; i < pcbs.length; i++) {
+				if (pcbs[i] && (pcbs[i].uuid || pcbs[i].name)) list.push(pcbs[i]);
+			}
+		}
+		if (!list.length) return null;
+		// 1) 预览文档 uuid 与某个 PCB uuid 相同（部分版本 3D 预览直接沿用 PCB uuid）
+		if (docUuid) {
+			for (i = 0; i < list.length; i++) {
+				if (list[i].uuid && String(list[i].uuid) === String(docUuid)) return list[i];
+			}
+		}
+		// 2) 标签页标题比对 PCB 名称
+		var cands = previewTitleCandidates(tabTitle);
+		var c;
+		for (c = 0; c < cands.length; c++) {
+			for (i = 0; i < list.length; i++) {
+				var nm = String(list[i].name === undefined || list[i].name === null ? '' : list[i].name).replace(/\s+/g, ' ').trim();
+				if (nm && nm === cands[c]) return list[i];
+			}
+		}
+		// 3) 工程里只有一块 PCB → 只能是它
+		if (list.length === 1) return list[0];
+		return null;
+	}
+
 	var API = {
+		resolvePreviewPcb: resolvePreviewPcb,
+		previewTitleCandidates: previewTitleCandidates,
 		CATEGORIES: CATEGORIES,
 		CAT_MAP: CAT_MAP,
 		PART_RULES: PART_RULES,

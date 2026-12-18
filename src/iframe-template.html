@@ -362,6 +362,10 @@
 			edaOk: false,
 			loading: false,
 			lastEdaSel: '',
+			// 预览页（3D / 2D 预览）模式：数据由对应 PCB 编辑标签临时读取；EDA 画布交互需先切回 PCB 编辑页
+			previewMode: false,
+			previewLabel: '',
+			previewPcb: null,
 			// 网络追踪 / 步骤标注 / 电源树
 			tab: 'parts',
 			activeNet: '',
@@ -943,7 +947,7 @@
 					'</div>' +
 					'<div class="kv">' + kv + '</div>' +
 					'<div class="d-actions">' +
-						'<button class="btn" data-action="locate"' + (state.edaOk ? '' : ' disabled title="离线预览不可定位"') + '>在 PCB 中定位</button>' +
+						'<button class="btn" data-action="locate"' + (state.edaOk ? (state.previewMode ? ' title="切到 PCB 编辑页并选中、缩放到该元件"' : '') : ' disabled title="离线预览不可定位"') + '>在 PCB 中定位</button>' +
 						'<button class="btn flagbtn' + (isFlagged(c) ? ' on' : '') + '" data-action="flag" title="' + esc(isFlagged(c) ? '取消「已测异常」标记' : '标记为「已测异常」（测了确认有问题），导出报告时置顶列出') + '">' + (isFlagged(c) ? '⚠ 已标异常' : '⚠ 标异常') + '</button>' +
 						'<button class="btn" data-action="copy">复制判断要点</button>' +
 					'</div>' +
@@ -1229,10 +1233,10 @@
 			}
 			// 切换元件：清除旧元件的画布标注；若"画布标注"开着则为新元件重画
 			if (prevId !== id) {
-				if (state.stepMarkers && id && state.edaOk) {
+				if (state.stepMarkers && id && state.edaOk && !state.previewMode) {
 					state.markerCompId = id;
 					pushMarkersToEda(state.byId[id], -1);
-				} else if (state.markerCompId || state.edaOk) {
+				} else if (state.markerCompId || (state.edaOk && !state.previewMode)) {
 					state.markerCompId = '';
 					clearEdaMarkers();
 				}
@@ -1242,18 +1246,32 @@
 			if (opts.locate) locate(state.byId[id]);
 		}
 
-		function locate(c) {
+		async function locate(c) {
 			if (!c || !state.edaOk) return;
+			var wasPreview = state.previewMode;
+			var canCanvas = await canvasReady();
+			if (!canCanvas) {
+				setStatus('… 当前在' + (state.previewLabel || '预览') + '页，无法在 EDA 画布定位', 'warn',
+					'没能切到对应的 PCB 编辑页：请先在工程里打开该 PCB 的编辑标签，或切到 PCB 编辑页后点「刷新」；元件已在解剖台板图高亮');
+				draw();
+				return;
+			}
 			try { eda.pcb_SelectControl.clearSelected(); } catch (e) {}
 			try { eda.pcb_SelectControl.doSelectPrimitives([c.primitiveId]); } catch (e) {}
 			try { eda.dmt_EditorControl.zoomTo(num(c.x), num(c.y), 4); } catch (e) {}
 			if (state.activeNet) edaHighlightNet(state.activeNet);
-			setStatus('● 已定位 ' + c.designator, 'ok', '已在 EDA 画布选中并缩放到该元件');
+			setStatus('● 已定位 ' + c.designator, 'ok', wasPreview ? '已切到 PCB 编辑页：在 EDA 画布选中并缩放到该元件' : '已在 EDA 画布选中并缩放到该元件');
 		}
-
+		
 		// ---------------- 网络高亮 / 同网络追踪 ----------------
 		async function edaHighlightNet(net) {
 			if (!state.edaOk || !net) return false;
+			// 预览页没有 PCB 画布：不自动切标签，交由解剖台板图用橙框/橙圈标出
+			if (state.previewMode) {
+				var hd = await getDocInfoSafe();
+				if (isPreviewDoc(hd)) return false;
+				state.previewMode = false; syncPreviewTag();
+			}
 			try {
 				if (eda.pcb_Net && typeof eda.pcb_Net.highlightNet === 'function') {
 					return !!(await eda.pcb_Net.highlightNet(net));
@@ -1274,6 +1292,7 @@
 			var el0 = $('netLen'); if (!el0) return;
 			var net = state.activeNet, seq = state.netSeq;
 			if (!state.edaOk) { el0.textContent = '—（离线预览）'; return; }
+			if (state.previewMode) { el0.textContent = '—（' + (state.previewLabel || '预览') + '页）'; return; }
 			var len = null;
 			try {
 				if (eda.pcb_Net && typeof eda.pcb_Net.getNetLength === 'function') {
@@ -1299,10 +1318,14 @@
 			draw();
 			var info = core.traceNet(state.comps, net);
 			if (state.edaOk) {
+				var wasPrevNet = state.previewMode;
 				var okEda = await edaHighlightNet(net);
+				var whyNo = wasPrevNet
+					? ' · ' + (state.previewLabel || '预览') + '页不做 EDA 画布高亮，已在板图用橙框/橙圈标出（需要画布高亮请点「在 PCB 中定位」切到 PCB 编辑页）'
+					: ' · EDA highlightNet 未返回成功，已在板图用橙框/橙圈标出';
 				setStatus('● 已高亮网络 ' + net, okEda ? 'ok' : 'warn',
 					'同网络 ' + info.compCount + ' 个元件 / ' + info.pinCount + ' 个引脚' +
-					(okEda ? ' · EDA 画布已高亮整条网络' : ' · EDA highlightNet 未返回成功，已在板图用橙框/橙圈标出'));
+					(okEda ? ' · EDA 画布已高亮整条网络' : whyNo));
 			} else {
 				setStatus('● 网络 ' + net, 'ok', '离线预览：已在板图用橙框/橙圈标出同网络 ' + info.compCount + ' 个元件 / ' + info.pinCount + ' 个引脚');
 			}
@@ -1318,7 +1341,7 @@
 			draw();
 			setStatus('● 已取消网络高亮' + (net ? '（' + net + '）' : ''), 'ok', '');
 		}
-		function locatePin(des, pinNum, net) {
+		async function locatePin(des, pinNum, net) {
 			var c = state.byDesignator[des];
 			if (!c) { setStatus('… 未找到元件 ' + des, 'warn', '该引脚所属元件不在当前读取列表中'); return; }
 			var pin = null;
@@ -1327,7 +1350,8 @@
 			}
 			state.lastEdaSel = c.primitiveId;
 			if (state.selectedId !== c.id) select(c.id);
-			if (state.edaOk) {
+			var canCanvas = await canvasAvailable();
+			if (canCanvas) {
 				try { eda.pcb_SelectControl.clearSelected(); } catch (e) {}
 				try { eda.pcb_SelectControl.doSelectPrimitives([c.primitiveId]); } catch (e) {}
 				var tx = pin && typeof pin.x === 'number' ? pin.x : c.x;
@@ -1335,27 +1359,34 @@
 				try { eda.dmt_EditorControl.zoomTo(num(tx), num(ty), 8); } catch (e) {}
 				if (net && state.activeNet === net) edaHighlightNet(net);
 				setStatus('● 已定位 ' + des + (pinNum ? '.' + pinNum : ''), 'ok', '网络 ' + (net || (pin && pin.net) || '—') + ' · 已缩放到该焊盘');
+			} else if (state.edaOk) {
+				setStatus('● 已选中 ' + des + (pinNum ? '.' + pinNum : ''), 'warn', '网络 ' + (net || (pin && pin.net) || '—') + ' · 当前在' + (state.previewLabel || '预览') + '页（只读），已在解剖台板图高亮该元件与网络');
 			} else {
 				setStatus('● 已选中 ' + des + (pinNum ? '.' + pinNum : ''), 'ok', '离线预览：已在板图高亮该元件与网络');
 			}
 			draw();
 		}
-		function locateDesignator(des, label) {
+				async function locateDesignator(des, label) {
 			var c = state.byDesignator[des];
 			if (!c) { setStatus('… 未找到元件 ' + (des || '—'), 'warn', label || ''); return false; }
 			state.lastEdaSel = c.primitiveId;
 			if (state.selectedId !== c.id) select(c.id);
-			if (state.edaOk) {
+			var canCanvas = await canvasAvailable();
+			if (canCanvas) {
 				try { eda.pcb_SelectControl.clearSelected(); } catch (e) {}
 				try { eda.pcb_SelectControl.doSelectPrimitives([c.primitiveId]); } catch (e) {}
 				try { eda.dmt_EditorControl.zoomTo(num(c.x), num(c.y), 4); } catch (e) {}
 				if (state.activeNet) edaHighlightNet(state.activeNet);
+				setStatus('● ' + (label ? label + ' → ' : '已定位 ') + c.designator, 'ok', (c.name || c.cls.partType) + ' · 已在 EDA 画布选中并缩放');
+			} else if (state.edaOk) {
+				setStatus('● ' + (label ? label + ' → ' : '已选中 ') + c.designator, 'warn', (c.name || c.cls.partType) + ' · 当前在' + (state.previewLabel || '预览') + '页（只读），已在解剖台板图高亮');
+			} else {
+				setStatus('● ' + (label ? label + ' → ' : '已定位 ') + c.designator, 'ok', (c.name || c.cls.partType) + ' · 离线预览');
 			}
-			setStatus('● ' + (label ? label + ' → ' : '已定位 ') + c.designator, 'ok', (c.name || c.cls.partType) + (state.edaOk ? ' · 已在 EDA 画布选中并缩放' : ' · 离线预览'));
 			draw();
 			return true;
 		}
-
+		
 		// ---------------- 测量步骤 → 画布编号标注 ----------------
 		// 返回 [{ number, net, x, y }]；raw=true 时保留焊盘原始坐标（供板图叠加判断），否则无坐标时退回元件原点
 		function stepCoords(c, st, raw) {
@@ -1450,7 +1481,7 @@
 			} catch (e) {}
 		}
 		async function pushMarkersToEda(c, activeStep) {
-			if (!state.edaOk || !c) return false;
+			if (!state.edaOk || !c || state.previewMode) return false;
 			await clearEdaMarkers();
 			var res = buildStepMarkers(c, activeStep);
 			if (!res.markers.length) return false;
@@ -1471,7 +1502,10 @@
 			var c = state.selectedId ? state.byId[state.selectedId] : null;
 			state.stepMarkers = !state.stepMarkers;
 			if (state.stepMarkers) {
-				if (state.edaOk && c) {
+				if (state.edaOk && c && state.previewMode) {
+					state.markerCompId = '';
+					setStatus('● 画布标注已开（解剖台板图）', 'ok', (state.previewLabel || '预览') + '页不操作 EDA 画布，已在中间板图叠加步骤编号；点「在 PCB 中定位」切到 PCB 编辑页后即可标注到真实画布');
+				} else if (state.edaOk && c) {
 					state.markerCompId = c.id;
 					var ok = await pushMarkersToEda(c, state.activeStep);
 					setStatus(ok ? '● 已把测量步骤编号标注到 EDA 画布' : '● 画布标注未成功', ok ? 'ok' : 'warn',
@@ -1493,7 +1527,8 @@
 			var map = core.mapStepsToPins(c.diag);
 			var st = map[i];
 			state.activeStep = i;
-			if (state.edaOk) state.stepMarkers = true;
+			var canCanvas = await canvasAvailable();
+			if (canCanvas) state.stepMarkers = true;
 			renderDetail();
 			draw();
 			if (!st || !st.matched) {
@@ -1504,7 +1539,7 @@
 			var coords = stepCoords(c, st, false);
 			var target = coords.length ? coords[0] : null;
 			state.lastEdaSel = c.primitiveId;
-			if (state.edaOk) {
+			if (canCanvas) {
 				try { eda.pcb_SelectControl.clearSelected(); } catch (e) {}
 				try { eda.pcb_SelectControl.doSelectPrimitives([c.primitiveId]); } catch (e) {}
 				var zx = target ? target.x : num(c.x), zy = target ? target.y : num(c.y);
@@ -1513,11 +1548,14 @@
 				if (state.activeNet) edaHighlightNet(state.activeNet);
 				setStatus('● 第 ' + (i + 1) + ' 步 → ' + c.designator + (target ? ' 焊盘 #' + target.number : ''), ok ? 'ok' : 'warn',
 					'已定位并高亮对应焊盘' + (st.nets && st.nets.length ? ' · 网络 ' + st.nets.join(' / ') : '') + (ok ? ' · 画布标注已同步' : ' · 但画布标注接口未成功'));
+			} else if (state.edaOk) {
+				setStatus('● 第 ' + (i + 1) + ' 步 → ' + c.designator + ' 焊盘 #' + st.pins.join('、#'), 'ok',
+					'当前在' + (state.previewLabel || '预览') + '页（只读）：已在解剖台板图高亮对应焊盘' + (st.nets && st.nets.length ? ' · 网络 ' + st.nets.join(' / ') : '') + '；点「在 PCB 中定位」可切到 PCB 编辑页');
 			} else {
 				setStatus('● 第 ' + (i + 1) + ' 步 → ' + c.designator + ' 焊盘 #' + st.pins.join('、#'), 'ok', '离线预览：已在板图高亮对应焊盘');
 			}
 		}
-		function toggleStepDone(i) {
+				function toggleStepDone(i) {
 			var c = state.selectedId ? state.byId[state.selectedId] : null;
 			if (!c) return;
 			var nowDone = !isStepDone(c, i);
@@ -1633,7 +1671,7 @@
 			if (drag.moved > 4) return;
 			var rc = canvas.getBoundingClientRect();
 			var hit = hitTest(e.clientX - rc.left, e.clientY - rc.top);
-			if (hit) { state.lastEdaSel = hit.primitiveId; select(hit.id, { locate: state.edaOk }); }
+			if (hit) { state.lastEdaSel = hit.primitiveId; select(hit.id, { locate: state.edaOk && !state.previewMode }); }
 		});
 		canvas.addEventListener('pointerleave', function () {
 			if (state.hoverId) { state.hoverId = null; draw(); }
@@ -1658,7 +1696,7 @@
 			if (!item) return;
 			var id = item.getAttribute('data-id');
 			var c = state.byId[id];
-			if (c) { state.lastEdaSel = c.primitiveId; select(id, { locate: state.edaOk }); }
+			if (c) { state.lastEdaSel = c.primitiveId; select(id, { locate: state.edaOk && !state.previewMode }); }
 		});
 		$('legend').addEventListener('click', function (e) {
 			var chip = e.target && e.target.closest ? e.target.closest('.chip') : null;
@@ -1965,7 +2003,240 @@
 			});
 		}
 
-		async function collectFromEda() {
+		// ---------------- 3D / 2D 预览页支持 ----------------
+			// 预览标签（EDMT_EditorDocumentType：PCB=3、PCB_2D_PREVIEW=12、PCB_3D_PREVIEW=15、PANEL_3D_PREVIEW=27）
+			// 不是 PCB 编辑文档：pcb_PrimitiveComponent 等 PCB API 需要 PCB 编辑文档处于激活状态。
+			// 做法：先直接在预览页试读；读不到就找出预览对应的 PCB，临时激活/打开它的编辑标签读完，再切回预览标签（临时打开的会关掉）。
+			function edaSleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+			function docTypeOf(doc) {
+				if (!doc) return null;
+				var t = doc.documentType;
+				if (t === undefined || t === null) t = doc.type;
+				return t === undefined ? null : t;
+			}
+			function docTypeLabel(t) {
+				if (t === 15 || t === 'PCB_3D_PREVIEW' || t === 27 || t === 'PANEL_3D_PREVIEW') return '3D 预览';
+				if (t === 12 || t === 'PCB_2D_PREVIEW') return '2D 预览';
+				if (t === 3 || t === 'PCB') return 'PCB 编辑器';
+				return (t === null || t === undefined) ? '未知页面' : ('文档类型 ' + t);
+			}
+			function isPcbEditorDoc(doc) {
+				var t = docTypeOf(doc);
+				return t === 3 || t === 'PCB' || t === 'pcb';
+			}
+			function isPreviewDoc(doc) {
+				var t = docTypeOf(doc);
+				return t === 15 || t === 12 || t === 27 || t === 'PCB_3D_PREVIEW' || t === 'PCB_2D_PREVIEW' || t === 'PANEL_3D_PREVIEW';
+			}
+			async function getDocInfoSafe() {
+				try {
+					if (eda.dmt_SelectControl && typeof eda.dmt_SelectControl.getCurrentDocumentInfo === 'function') {
+						return await eda.dmt_SelectControl.getCurrentDocumentInfo();
+					}
+				} catch (e) {}
+				return null;
+			}
+			// 列出所有分屏里的标签页 [{ tabId, title }]
+			async function listEditorTabs() {
+				var out = [];
+				var seenTab = {};
+				var ids = [];
+				function addTab(t) {
+					if (!t || !t.tabId || seenTab[t.tabId]) return;
+					seenTab[t.tabId] = 1;
+					out.push({ tabId: String(t.tabId), title: String(t.title || '') });
+				}
+				try {
+					var ec = eda.dmt_EditorControl;
+					if (!ec || typeof ec.getSplitScreenTree !== 'function') return out;
+					var tree = await ec.getSplitScreenTree();
+					if (!tree) return out;
+					(function walk(node) {
+						if (!node || typeof node !== 'object') return;
+						if (node.id && ids.indexOf(node.id) < 0) ids.push(node.id);
+						if (node.tabs && node.tabs.length) {
+							for (var i = 0; i < node.tabs.length; i++) addTab(node.tabs[i]);
+						}
+						if (node.children && node.children.length) {
+							for (var j = 0; j < node.children.length; j++) walk(node.children[j]);
+						}
+					})(tree);
+					for (var k = 0; k < ids.length; k++) {
+						try {
+							if (typeof ec.getTabsBySplitScreenId !== 'function') continue;
+							var arr = await ec.getTabsBySplitScreenId(ids[k]);
+							if (arr && arr.length) for (var m = 0; m < arr.length; m++) addTab(arr[m]);
+						} catch (e2) {}
+					}
+				} catch (e) {}
+				return out;
+			}
+			// 找出当前预览标签对应的 PCB，以及它是否已作为标签页打开
+			async function resolvePreviewTarget(doc, tabs) {
+				var pcbs = [];
+				try {
+					if (eda.dmt_Pcb && typeof eda.dmt_Pcb.getAllPcbsInfo === 'function') pcbs = (await eda.dmt_Pcb.getAllPcbsInfo()) || [];
+				} catch (e) { pcbs = []; }
+				if (!pcbs.length) {
+					try {
+						if (eda.dmt_Pcb && typeof eda.dmt_Pcb.getCurrentPcbInfo === 'function') {
+							var c0 = await eda.dmt_Pcb.getCurrentPcbInfo();
+							if (c0 && c0.uuid) pcbs = [c0];
+						}
+					} catch (e) {}
+				}
+				var curTab = null;
+				for (var i = 0; i < tabs.length; i++) if (doc && tabs[i].tabId === doc.tabId) curTab = tabs[i];
+				var pcb = core.resolvePreviewPcb(pcbs, doc && doc.uuid, curTab ? curTab.title : '');
+				if (!pcb) {
+					try {
+						if (eda.dmt_Pcb && typeof eda.dmt_Pcb.getCurrentPcbInfo === 'function') {
+							var c1 = await eda.dmt_Pcb.getCurrentPcbInfo();
+							if (c1 && c1.uuid) pcb = c1;
+						}
+					} catch (e) {}
+				}
+				if (!pcb) return { pcb: null, openTab: null, pcbTabId: '' };
+				var pcbName = String(pcb.name || '').replace(/\s+/g, ' ').trim();
+				var openTab = null;
+				for (var j = 0; j < tabs.length; j++) {
+					if (doc && tabs[j].tabId === doc.tabId) continue;
+					var tt = String(tabs[j].title || '').replace(/\s+/g, ' ').trim();
+					if (pcbName && tt === pcbName) { openTab = tabs[j]; break; }
+				}
+				return { pcb: pcb, openTab: openTab, pcbTabId: openTab ? openTab.tabId : '' };
+			}
+			function syncPreviewTag() {
+				var el = $('modeTag');
+				if (!el) return;
+				if (state.previewMode) {
+					el.textContent = (state.previewLabel || '预览') + ' · 只读查看';
+					el.title = '当前在' + (state.previewLabel || '预览') + '页：解剖台已从对应 PCB 读取元件数据；定位/高亮等画布操作会切到 PCB 编辑页';
+				} else if (state.edaOk) {
+					el.textContent = '嘉立创EDA 扩展';
+					el.title = '嘉立创EDA 扩展';
+				}
+			}
+			// 预览页里点「在 PCB 中定位」等需要画布的操作前：切到（必要时临时打开）对应 PCB 编辑标签页
+			async function ensurePcbForAction() {
+				var doc = await getDocInfoSafe();
+				if (!isPreviewDoc(doc)) { state.previewMode = false; syncPreviewTag(); return true; }
+				var tabs = await listEditorTabs();
+				var target = await resolvePreviewTarget(doc, tabs);
+				if (!target.pcb) return false;
+				var ec = eda.dmt_EditorControl;
+				if (!ec) return false;
+				try {
+					if (target.pcbTabId) {
+						var ok = await ec.activateDocument(target.pcbTabId);
+						if (ok) { await edaSleep(120); state.previewMode = false; syncPreviewTag(); return true; }
+					}
+					if (typeof ec.openDocument === 'function') {
+						var tid = await ec.openDocument(target.pcb.uuid);
+						if (tid) { await edaSleep(200); state.previewMode = false; syncPreviewTag(); return true; }
+					}
+				} catch (e) {}
+				return false;
+			}
+			// 需要操作 EDA 画布前调用：预览页则尝试切到 PCB 编辑页；返回当前是否可操作真实画布
+			async function canvasReady() {
+				if (!state.edaOk) return false;
+				var d = await getDocInfoSafe();
+				if (isPreviewDoc(d)) {
+					state.previewMode = true;
+					state.previewLabel = docTypeLabel(docTypeOf(d));
+					syncPreviewTag();
+					return await ensurePcbForAction();
+				}
+				if (state.previewMode) { state.previewMode = false; syncPreviewTag(); }
+				return true;
+			}
+			// 当前能否直接操作真实 PCB 画布（不切换标签页）：预览页返回 false，仅做解剖台板图高亮
+			async function canvasAvailable() {
+				if (!state.edaOk) return false;
+				if (state.previewMode) {
+					var d = await getDocInfoSafe();
+					if (isPreviewDoc(d)) return false;
+					state.previewMode = false; syncPreviewTag();
+				}
+				return true;
+			}
+			// 切到 PCB 编辑标签后等它就绪并读取元件
+			async function collectAfterSwitch(tabId, timeoutMs) {
+				var t0 = Date.now();
+				var last = [];
+				while (Date.now() - t0 < timeoutMs) {
+					await edaSleep(160);
+					try {
+						if (tabId) {
+							var d = await getDocInfoSafe();
+							if (d && d.tabId && d.tabId !== tabId) continue;
+						}
+						last = await collectFromEda();
+						if (last && last.length) return last;
+					} catch (e) {}
+				}
+				try { last = await collectFromEda(); } catch (e) {}
+				return last || [];
+			}
+			// 读取当前板：PCB 编辑器直接读；3D/2D 预览页先试直读，读不到就临时切到（或打开）对应 PCB 标签读完再切回
+			async function loadBoardData() {
+				var doc = await getDocInfoSafe();
+				var t = docTypeOf(doc);
+				var projTag = '';
+				try {
+					var p = eda.dmt_Project && eda.dmt_Project.getCurrentProjectInfo ? await eda.dmt_Project.getCurrentProjectInfo() : null;
+					if (p) projTag = String(p.uuid || p.friendlyName || '');
+				} catch (e) {}
+				if (!isPreviewDoc(doc)) {
+					var idn = await boardIdentity();
+					var list0 = await collectFromEda();
+					return { list: list0, name: idn.name, key: idn.key, preview: false, label: docTypeLabel(t), pcb: null };
+				}
+				var label = docTypeLabel(t);
+				var tabs = await listEditorTabs();
+				var target = await resolvePreviewTarget(doc, tabs);
+				var pcbName = (target.pcb && target.pcb.name) ? String(target.pcb.name) : '';
+				var list = [];
+				try { list = await collectFromEda(); } catch (e) { list = []; }
+				if ((!list || !list.length) && target.pcb) {
+					var ec = eda.dmt_EditorControl;
+					var tabId = target.pcbTabId;
+					var openedTabId = '';
+					var tabsKnown = !!(tabs && tabs.length);
+					try {
+						if (ec) {
+							if (tabId) {
+								var okA = await ec.activateDocument(tabId);
+								if (okA) list = await collectAfterSwitch(tabId, 2500);
+							} else if (typeof ec.openDocument === 'function') {
+								openedTabId = await ec.openDocument(target.pcb.uuid);
+								tabId = openedTabId || '';
+								if (tabId) list = await collectAfterSwitch(tabId, 3500);
+							}
+						}
+					} catch (e) {}
+					// 无论成败，切回原来的预览标签页
+					try { if (doc && doc.tabId && ec) await ec.activateDocument(doc.tabId); } catch (e) {}
+					// 临时打开的 PCB 标签读完即关，恢复用户原来的标签布局（仅当能确认它原本没开着）
+					if (openedTabId && tabsKnown) {
+						try { await edaSleep(150); await ec.closeDocument(openedTabId); } catch (e) {}
+					}
+				}
+				var name = pcbName;
+				if (!name) { try { name = await getBoardName(); } catch (e) { name = ''; } }
+				name = String(name || '').trim() || '当前 PCB';
+				return {
+					list: list || [],
+					name: name,
+					key: boardKeyOf((projTag ? projTag + '::' : '') + name),
+					preview: true,
+					label: label,
+					pcb: target.pcb || null,
+				};
+			}
+
+			async function collectFromEda() {
 			var list = await eda.pcb_PrimitiveComponent.getAll();
 			if (!list) return [];
 			var out = [];
@@ -2044,25 +2315,42 @@
 				state.loading = false;
 				state.edaOk = false;
 				$('overlayMsg').className = 'overlay-msg show';
-				$('overlayMsg').innerHTML = '<div class="card"><div class="big">未检测到嘉立创EDA 环境</div>请在嘉立创EDA专业版的 PCB 编辑器中，通过顶部菜单「解剖台 → 打开 PCB 解剖台」进入。<br/><button class="btn" id="retryBtn" style="margin-top:10px">重新检测</button></div>';
+				$('overlayMsg').innerHTML = '<div class="card"><div class="big">未检测到嘉立创EDA 环境</div>请在嘉立创EDA专业版的 PCB 编辑器或 3D 预览页中，通过顶部菜单「解剖台 → 打开 PCB 解剖台」进入。<br/><button class="btn" id="retryBtn" style="margin-top:10px">重新检测</button></div>';
 				var rb = $('retryBtn'); if (rb) rb.addEventListener('click', function () { $('overlayMsg').className = 'overlay-msg'; refresh(); });
 				setStatus('● 未连接 EDA', 'warn', '等待在 PCB 编辑器中打开');
 				return;
 			}
 			state.edaOk = true;
 			try {
-				var idn = await boardIdentity();
-				var name = idn.name;
-				var list = await collectFromEda();
+				var res = await loadBoardData();
+				state.previewMode = !!res.preview;
+				state.previewLabel = res.label || '';
+				state.previewPcb = res.pcb || null;
+				syncPreviewTag();
+				var name = res.name;
+				var list = res.list || [];
 				if (!list.length) {
 					$('overlayMsg').className = 'overlay-msg show';
-					$('overlayMsg').innerHTML = '<div class="card"><div class="big">当前 PCB 没有可读取的元件</div>请确认当前标签页是 PCB 编辑器，且板上有元件；然后点右上角「刷新」。</div>';
-					await setComponents([], name, idn.key);
-					setStatus('● 当前 PCB 无元件', 'warn', name);
+					if (res.preview) {
+						var hint = res.pcb
+							? '已找到对应 PCB「' + esc(name) + '」，但临时切到 PCB 编辑页后仍读不到元件。请确认该 PCB 标签页可以正常打开，或切到 PCB 编辑页后再点「刷新」。'
+							: '没能判断这个预览标签对应工程里的哪一块 PCB。请让对应 PCB 的编辑标签保持打开（或先打开一次该 PCB），再点「刷新」；3D 预览页支持只读查看解剖台。';
+						$('overlayMsg').innerHTML = '<div class="card"><div class="big">' + esc(state.previewLabel || '预览') + '页读不到 PCB 元件</div>' + hint + '<br/><button class="btn" id="retryBtn" style="margin-top:10px">重新读取</button></div>';
+					} else {
+						$('overlayMsg').innerHTML = '<div class="card"><div class="big">当前 PCB 没有可读取的元件</div>请确认当前标签页是 PCB 编辑器或 3D 预览页，且板上有元件；然后点右上角「刷新」。</div>';
+					}
+					var rb0 = $('retryBtn'); if (rb0) rb0.addEventListener('click', function () { $('overlayMsg').className = 'overlay-msg'; refresh(); });
+					await setComponents([], name, res.key);
+					setStatus('● ' + (res.preview ? (state.previewLabel + '页未读到元件') : '当前 PCB 无元件'), 'warn', name);
 				} else {
 					$('overlayMsg').className = 'overlay-msg';
-					await setComponents(list, name || '当前 PCB', idn.key);
-					setStatus('● 已读取 ' + list.length + ' 个元件', 'ok', '点击元件查看作用与辅助判断；与 EDA 画布选中双向联动');
+					await setComponents(list, name || '当前 PCB', res.key);
+					if (res.preview) {
+						setStatus('● 已读取 ' + list.length + ' 个元件（' + state.previewLabel + '页）', 'ok',
+							'预览页只读查看：点元件看作用、测量与电源树；点「在 PCB 中定位」会自动切到 PCB 编辑页选中并缩放');
+					} else {
+						setStatus('● 已读取 ' + list.length + ' 个元件', 'ok', '点击元件查看作用与辅助判断；与 EDA 画布选中双向联动');
+					}
 				}
 			} catch (err) {
 				$('overlayMsg').className = 'overlay-msg show';
@@ -2096,6 +2384,18 @@
 		setInterval(async function () {
 			if (!state.edaOk || DEMO || state.loading) return;
 			try {
+				// 跟踪当前标签页类型：用户在 PCB 编辑页与 3D 预览页之间手动切换时同步「只读查看」标记与画布联动
+				var cd = await getDocInfoSafe();
+				if (isPreviewDoc(cd)) {
+					var pl = docTypeLabel(docTypeOf(cd));
+					if (!state.previewMode || state.previewLabel !== pl) {
+						state.previewMode = true;
+						state.previewLabel = pl;
+						syncPreviewTag();
+					}
+					return;
+				}
+				if (state.previewMode) { state.previewMode = false; syncPreviewTag(); }
 				var ids = await eda.pcb_SelectControl.getAllSelectedPrimitives_PrimitiveId();
 				if (!ids || !ids.length) return;
 				if (state.lastEdaSel && ids.indexOf(state.lastEdaSel) >= 0) return;

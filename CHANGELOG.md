@@ -1,5 +1,16 @@
 # 更新记录
 
+## 1.1.6（2026-12-18）
+
+3D PCB 预览页也能打开并查看解剖台：
+
+- **顶部菜单新增 `pcbView` 环境**（`ESYS_HeaderMenuEnvironment.PCB_VIEW`，「PCB 预览（包括 2D、3D 预览）」）：在「3D PCB1」等 3D/2D 预览标签页上，顶部「解剖台 → 打开 PCB 解剖台 / 解剖当前选中的元件 / 关于」同样出现；原有 `home`、`pcb` 菜单不变。
+- **预览页读取路径**：预览标签（`PCB_3D_PREVIEW=15` / `PCB_2D_PREVIEW=12` / `PANEL_3D_PREVIEW=27`）不是 PCB 编辑文档，`pcb_PrimitiveComponent` 等 PCB API 需 PCB 编辑文档处于激活状态。面板先尝试在预览页直读；读不到时按「预览文档 uuid → 标签页标题（如「3D PCB1」→ PCB1）→ 工程内唯一 PCB」判定对应 PCB（`core.resolvePreviewPcb()`），临时激活已打开的 PCB 编辑标签（没有就 `openDocument(pcb.uuid)`）读完元件与焊盘网络后**切回原预览标签**，临时打开的标签随即 `closeDocument()` 还原布局；多块 PCB 且判不出时不猜，README/提示里给出手动打开对应 PCB 的办法。
+- **3D 预览页只读查看、不打扰**：在预览页点列表/板图元件只切换详情与板图高亮，不自动跳标签；网络高亮、步骤编号标注、焊盘定位在预览页自动降级为解剖台板图高亮并在状态栏说明；详情按钮「在 PCB 中定位」仍可用——点它会切到对应 PCB 编辑页后选中并缩放到该元件。用户在 PCB 编辑页与 3D 预览页之间手动切换时，右上角标签自动在「嘉立创EDA 扩展」与「3D 预览 · 只读查看」之间同步。
+- **宿主侧 `inspectSelected`**：在预览页执行「解剖当前选中的元件」时不再提示"请先选中元件"，而是直接打开解剖台供只读查看（预览页没有可被 `pcb_SelectControl` 选中的元件）。
+- **测试**：新增 T21（`pcbView` 菜单、`resolvePreviewPcb` 的 uuid/标题/单板兜底/多板不猜、模板里的切回与关闭临时标签逻辑、构建产物包含新逻辑），`npm test` 21/21 通过；`npx eslint` 0 错误、`tsc --noEmit` 0 错误。
+- 构建产物 `build/dist/pcb-anatomy_v1.1.6.eext`。
+
 ## 1.1.5（2026-12-18）
 
 导出细节收口、迁移更干净、lint 绿灯：
