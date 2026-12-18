@@ -8,9 +8,11 @@
 /.eslintcache
 debug.log
 
-/build/
+/build/*
 /dist/
 /_docs/
 /_refs/
 /_docs_easyeda_api.zip
 *.log
+
+!/build/dist/

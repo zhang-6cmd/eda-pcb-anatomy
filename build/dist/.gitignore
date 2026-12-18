@@ -1,0 +1,4 @@
+*.zip
+*.eext
+!pcb-anatomy_v1.1.0.eext
+

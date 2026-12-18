@@ -130,10 +130,12 @@ eda-pcb-anatomy/
 ├─ iframe/index.html         # 构建产物（扩展内嵌页）
 ├─ demo/anatomy-preview.html # 离线演示页（注入演示板数据，浏览器直接打开）
 ├─ tests/                    # node:test 测试与 fixture 演示板
-├─ docs/                     # 验收表 / 复现说明 / 演示录屏
+├─ docs/                     # 验收表 / 复现说明 / 参赛提交清单 / 演示录屏
 ├─ images/logo.png           # 插件图标
-└─ build/dist/pcb-anatomy_v1.1.0.eext
+└─ build/dist/pcb-anatomy_v1.1.0.eext   # 可直接导入的成品（已随仓库提交）
 ```
+
+> 参赛提交清单与评委体验路径见 [docs/参赛提交清单.md](./docs/参赛提交清单.md)。
 
 ## 7. 演示与录屏
 
