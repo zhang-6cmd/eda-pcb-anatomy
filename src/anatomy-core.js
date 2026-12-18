@@ -1,0 +1,852 @@
+/*!
+ * PCB 解剖台 · 元件作用与辅助判断核心规则库
+ * ------------------------------------------------------------
+ * 纯逻辑、无依赖、可同时在嘉立创EDA扩展内联框架与 Node 测试中运行。
+ * 设计原则：
+ *   1. 不联网、不调用大模型、零外部数据；全部规则内置，离线可用。
+ *   2. 先按位号前缀 + 型号/名称/封装关键词做“具体器件规则”匹配，再退回前缀大类。
+ *   3. 所有“辅助判断”均为通用工程经验（供电/复位/时钟/通信分层排查、万用表二极管档与电压判断），
+ *      页面会提示以器件手册与实测为准。
+ */
+(function (global) {
+	'use strict';
+
+	// 分类元数据：颜色与视觉规范（HUD 赛博工业风）一致
+	var CATEGORIES = [
+		{ id: 'compute', label: '主控/逻辑', short: '主控', color: '#38f2ff' },
+		{ id: 'power', label: '电源/管理', short: '电源', color: '#ffb14a' },
+		{ id: 'memory', label: '存储', short: '存储', color: '#7b8dff' },
+		{ id: 'clock', label: '时钟', short: '时钟', color: '#a3e635' },
+		{ id: 'interface', label: '通信/接口', short: '通信', color: '#39e6a0' },
+		{ id: 'discrete', label: '分立半导体', short: '分立', color: '#ff5ea8' },
+		{ id: 'protection', label: '保护/滤波', short: '保护', color: '#fb7185' },
+		{ id: 'passive', label: '阻容感', short: '阻容感', color: '#8fb3d9' },
+		{ id: 'connector', label: '连接器/结构', short: '连接器', color: '#9dd6ff' },
+		{ id: 'indicator', label: '指示/交互', short: '指示', color: '#facc15' },
+		{ id: 'other', label: '其他/调试', short: '其他', color: '#94a3b8' },
+	];
+
+	var CAT_MAP = {};
+	for (var ci = 0; ci < CATEGORIES.length; ci++) CAT_MAP[CATEGORIES[ci].id] = CATEGORIES[ci];
+
+	// 通用分层排查口诀（所有元件卡底部可复用）
+	var LAYERED_TIPS = [
+		'先供电与地，再复位/使能，再时钟，最后通信与程序。',
+		'断电测阻值（二极管档/电阻档）发现明显短路，再上电测电压，避免带病上电扩大故障。',
+	];
+
+	// ------------------------------------------------------------------
+	// 具体器件规则（按优先级从上到下匹配）
+	// 每条: { id, cat, label, match: RegExp, purpose, checks[], faults[], pinMap?, note? }
+	// ------------------------------------------------------------------
+	var PART_RULES = [
+		// ============ 电源 ============
+		{
+			id: 'ldo',
+			cat: 'power',
+			label: '线性稳压器（LDO）',
+			match: /AMS1117|AMS1085|LM1117|ME6211|RT9013|RT9193|XC6206|XC6220|HT7333|HT7833|HT7550|78L?\d{2}|79L?\d{2}|LP2985|SPX3819|TPS7A|LM3940|LDO/i,
+			purpose: '线性稳压器（LDO，低压差线性稳压）：把输入电压线性降压并稳定到低压（常见 5V→3.3V、5V→1.8V），给主控、传感器等后级供电；外围通常只有输入/输出滤波电容，电路简单、噪声低但会发热。',
+			checks: [
+				'断电先测：VIN 对 GND、VOUT 对 GND 的二极管档阻值都应有几百以上；为 0Ω 说明本级或后级短路。',
+				'上电先测输入脚 VIN 是否达到标称（如 5V），再测输出脚 VOUT：AMS1117-3.3 约 3.3V±2%，ADJ 可调版 VOUT=1.25V×(1+R2/R1)。',
+				'压差 = VIN − VOUT：负载下压差过大、或 VIN 被拉低，查前级供电能力与输入滤波电容。',
+				'输出为 0 且输入正常：先断开后级或换负载排除短路，再怀疑芯片本身。',
+				'发烫但输出正常：按 (VIN−VOUT)×负载电流 核算功耗（SOT-223 无散热片温升明显），检查后级是否局部漏电。',
+			],
+			faults: [
+				'输出偏低/抖动：输出电容失效、后级漏电、芯片基准损坏',
+				'发烫：负载过流、输入反接、芯片击穿',
+				'5V 正常但输出只有 1~2V：过温保护，或贴错电压版本（1.8V/2.5V）',
+			],
+			pinMap: { 1: 'GND/ADJ', 2: 'VOUT', 3: 'VIN', 4: 'VOUT(散热焊盘)' },
+			note: 'AMS1117 常见 SOT-223 封装：1=GND/ADJ，2=VOUT，3=VIN，大焊盘与 2 脚同为输出。',
+		},
+		{
+			id: 'dcdc-buck',
+			cat: 'power',
+			label: '开关降压（Buck DC-DC）',
+			match: /MP1584|MP2307|MP2315|MP2359|MP2143|LM2596|LM2576|XL4015|XL4005|XL1509|TPS5430|TPS5622|SY8\d{3}|RY8\d{3}|AOZ\d|JW50\d|BUCK|DC-?DC/i,
+			purpose: '开关降压（Buck）：内部开关管配合外部电感、续流二极管/同步管与输出电容，把较高电压降到目标电压，效率明显高于 LDO，适合大电流或大压差场景。',
+			checks: [
+				'测输入 VIN 与输出 VOUT 是否稳定（如 12V→5V、5V→3.3V）；输出 = VFB × (1 + R上/R下)，核对分压电阻。',
+				'示波器看 SW（开关节点）应有方波，频率常见 100kHz~1MHz；无开关波形先查 EN/使能脚电压与输入欠压。',
+				'断电测 SW 对 GND、VOUT 对 GND 阻值，排除短路；续流二极管正向压降异常应更换。',
+				'输出纹波大/偏低：查输出电容 ESR、电感虚焊、反馈电阻受潮或走线干扰。',
+			],
+			faults: [
+				'无输出：EN 未拉高、电感虚焊、自举电容或反馈电阻开路',
+				'输出偏低且纹波大：输出电容老化、续流二极管漏电',
+				'芯片炸裂：输入耐压不足，或输入电容离引脚太远引起尖峰',
+			],
+		},
+		{
+			id: 'charge',
+			cat: 'power',
+			label: '锂电池充电管理',
+			match: /TP4056|TP5100|TP4057|IP2312|IP5306|IP2315|CN3065|CN3791|CN3767|ETA\d{4}|BQ25\d{2}|充电管理/i,
+			purpose: '锂电池充电管理：TP4056 为 1A 线性充电，PROG 脚电阻决定恒流电流 Ibat=1200/Rprog（常见 1.2kΩ→1A）；CHRG/STDBY 为状态指示输出。',
+			checks: [
+				'测输入 VIN≈5V、电池端 BAT 电压应随充电上升；电池 0V 可能保护板锁死，先用带载/激活或换电芯测试。',
+				'充电中测 PROG 脚电压约 1V；充电电流不对先核对 PROG 电阻。',
+				'芯片发烫异常先降充电电流（加大 PROG 电阻），并量电池内阻与输入压降。',
+			],
+			faults: [
+				'不充电：输入 5V 缺失、PROG 开路、BAT 虚焊',
+				'充不满/反复重启：电池老化内阻大，或散热不足触发热调节',
+			],
+		},
+		// ============ 主控/逻辑 ============
+		{
+			id: 'mcu',
+			cat: 'compute',
+			label: '主控/微控制器（MCU）',
+			match: /STM32|STM8|GD32|CH32|CH57\d|ESP32|ESP8266|CC25\d\d|CC254\d|STC(8|12|15|32)|ATmega|ATtiny|AT89|PIC\d|MSP430|NRF52|NRF24|C8051|LPC\d|RA4M|R7FA|MIMXRT|K64|S32K|MCU|单片机/i,
+			purpose: '主控/微控制器：按固件完成采集、控制与通信。芯片要正常工作，供电、复位、时钟、BOOT/下载口四件事必须同时成立。',
+			checks: [
+				'沿每个电源脚量电压（3.3V/1.8V 等）并看就近去耦电容；不要只量稳压器输出。',
+				'测复位脚 NRST/RST：上电瞬间低电平后回到高电平；持续被拉低则芯片不运行（查复位电容/按键/看门狗）。',
+				'看晶振两端（8MHz/12MHz 等）是否起振；无示波器时量两端直流偏置，并查负载电容是否漏电、是否虚焊。',
+				'检查 BOOT0/BOOT 引脚电平与下载口（SWD/JTAG/UART ISP）能否识别。',
+				'排查顺序：供电 → 复位 → 时钟 → 启动脚 → 固件；能烧录就说明供电/时钟基本正常。',
+			],
+			faults: [
+				'供电正常但无反应：复位被拉低、晶振不起振、固件损坏或启动脚配置错误',
+				'发烫：IO 对地短路或内部击穿（常见 5V 倒灌进 3.3V 引脚）',
+				'能烧录不运行：时钟不符、启动地址错误、看门狗反复复位',
+			],
+		},
+		{
+			id: 'opamp',
+			cat: 'compute',
+			label: '运放/比较器',
+			match: /LM358|LM324|LM393|LM2903|LM2904|OP07|OPA\d|MCP600|AD8\d{3}|TLV\d|NE5532|JRC4558|比较器|运放|OPAMP/i,
+			purpose: '运算放大器/电压比较器：做信号放大、滤波、跟随或阈值比较；同相/反相输入端之间的微小压差决定输出。',
+			checks: [
+				'测电源脚电压（单电源常见 5V/3.3V）；先确认输出是否有直流偏置（单电源下输出不会为负）。',
+				'比较器输出是开关量（高/低），运放输出应随输入线性变化；怀疑比较器时短接/拉偏输入看输出是否翻转。',
+				'量两输入端压差与输出关系，判断是反馈网络问题还是器件损坏。',
+			],
+			faults: [
+				'输出恒高/恒低：反馈电阻开路、输入悬空或器件击穿',
+				'输出失真/振荡：去耦不良、容性负载或反馈走线过长',
+			],
+		},
+		{
+			id: 'timer555',
+			cat: 'compute',
+			label: '定时器（NE555 类）',
+			match: /NE555|LM555|TLC555|ICM7555|NA555|SA555/,
+			purpose: '555 定时器：通过外接 RC 产生延时、振荡（PWM）或单稳态脉冲；脚 2 触发、脚 6 阈值、脚 3 输出、脚 7 放电。',
+			checks: [
+				'测 VCC 与 RESET（4 脚，高电平有效）是否正常；复位脚被拉低会一直无输出。',
+				'测 OUT（3 脚）是否有方波/脉冲；单稳态看触发脚 2 有无触发沿。',
+				'振荡频率 f≈1.44/((R1+2R2)·C)，核对 RC 元件；电位器/电容虚焊是最常见原因。',
+			],
+			faults: ['无输出：RESET 拉低、阈值脚电压卡死', '频率漂移：电容漏电或电位器接触不良'],
+		},
+		{
+			id: 'logic',
+			cat: 'compute',
+			label: '逻辑门/缓冲器',
+			match: /74(HC|HCT|LVC|LV|AHC|AC|LS|ALS)\d{2,4}|CD40\d{2}|SN74|NC7S|逻辑门|反相器|缓冲器/i,
+			purpose: '数字逻辑门/电平缓冲/反相器：做信号整形、电平隔离、门控或简单组合逻辑；常见 74HC 系列。',
+			checks: [
+				'测 VCC 电压与去耦电容；测输入/输出逻辑电平是否与真值表一致。',
+				'未用输入端必须接固定电平，悬空 CMOS 输入会导致输出不确定与额外功耗。',
+				'若输出高电平明显低于 VCC，检查是否与 5V 器件混接或后级短路。',
+			],
+			faults: ['输出异常：输入悬空、地线虚焊或芯片静电击穿', '功耗大/发烫：输入浮空或输出对地短路'],
+		},
+		{
+			id: 'driver',
+			cat: 'compute',
+			label: '驱动阵列/电机驱动',
+			match: /ULN2003|ULN2004|ULN2803|ULN2804|L298|L9110|TB6612|DRV88\d\d|DRV82\d\d|A4950|A4988|TMC220|步进驱动|电机驱动/i,
+			purpose: '驱动阵列或电机驱动器：把 MCU 的小电流信号放大成能驱动继电器、步进/直流电机等感性负载的功率输出；达林顿阵列自带续流二极管。',
+			checks: [
+				'测驱动电源 VM/VCC 与逻辑供电（如有）是否都在；共地是否连接。',
+				'量输入端 IN 是否有高低变化，输出端 OUT 是否跟随；H 桥输出两脚压差决定电机转向。',
+				'带感性负载异常先查续流路径、输出对地/对电源是否短路；驱动芯片发烫多为负载过大或堵转。',
+			],
+			faults: ['某一路不输出：对应通道击穿开路或虚焊', '一上电就转/发烫：输入悬空或上下管直通'],
+		},
+		{
+			id: 'adc-sensor',
+			cat: 'compute',
+			label: 'ADC/传感器芯片',
+			match: /HX711|ADS1\d{2,3}|MAX3010\d|MAX6675|DS18B20|SHT[23]\d|BMP2\d\d|MPU6\d\d|ICM20\d|VL53L\d|TM1637|ADC|传感器/i,
+			purpose: '专用采样/传感器器件：把压力、称重、温度、姿态等物理量转成数字/模拟信号给 MCU；多数对供电和参考电压敏感。',
+			checks: [
+				'测电源与参考电压（如 HX711 的 AVDD 与 DVDD），看是否干净稳定。',
+				'测 I2C 的 SCL/SDA 空闲应被上拉到高电平；SPI 看片选与时钟是否有时序波形。',
+				'读数跳变：先看传感器供电去耦、走线长短与地回流，再判断器件本身。',
+			],
+			faults: ['无读数/通信失败：上拉电阻缺失、地址不对或传感器虚焊', '读数漂移：供电噪声或参考端不稳'],
+		},
+		// ============ 通信 ============
+		{
+			id: 'usb-uart',
+			cat: 'interface',
+			label: 'USB 转串口（桥接芯片）',
+			match: /CH340|CH341|CH343|CH9102|CP2102|CP2104|CP2108|FT232|FT2232|PL2303|USB.?UART|USB.?TTL/i,
+			purpose: 'USB 转串口桥接芯片：把电脑 USB 转为 TTL 串口（TXD/RXD），用于下载程序、打印调试日志或与上位机通信。',
+			checks: [
+				'CH340：VCC 5V 时 V3 脚应约 3.3V（外接电容到地）；V3 异常先查电容与芯片。',
+				'TXD/RXD 交叉连接：电脑 TXD 接 MCU RXD；空闲时 TXD/RXD 应接近高电平（3.3V/5V）。',
+				'系统不识别设备：查 USB D+/D− 是否虚焊、串联/ESD 器件是否损坏、12MHz 晶振（若需外置）是否起振。',
+				'能识别但不能下载：查 TXD/RXD 是否接反、目标板是否需断电复位或按 BOOT、波特率是否匹配。',
+			],
+			faults: ['识别为未知设备：D+/D− 线序或 ESD 器件击穿', '能识别但无法通信：TX/RX 接反或电平不匹配', '发烫：USB 5V 与 3.3V/地短路'],
+		},
+		{
+			id: 'rs232',
+			cat: 'interface',
+			label: 'RS232 电平转换',
+			match: /MAX3232|SP3232|MAX232|SP232|ST3232|ADM3202|ADM202|RS.?232/i,
+			purpose: 'RS232 电平转换收发器：MCU 的 3.3V/5V TTL 串口 ↔ RS232 的 ±10V 左右电平；需要 0.1µF 电荷泵电容（C1±、C2±、V+/V−）。',
+			checks: [
+				'测 VCC 与电荷泵脚 V+（约 +5~10V）/ V−（约 −5~−10V）；缺失先查 4 颗 0.1µF 电容是否虚焊、漏电。',
+				'环路测试：短接 TX/RX 看回显；或测 RS232 侧静态电平（负电平代表逻辑 1）。',
+				'排查串口不通：确认 DB9 是直连还是交叉线，TX/RX/地是否接对。',
+			],
+			faults: ['无法发送：电荷泵电容损坏或 DB9 线序不对', '乱码：波特率不匹配或 V− 不足'],
+		},
+		{
+			id: 'rs485',
+			cat: 'interface',
+			label: 'RS485 收发器',
+			match: /MAX485|MAX487|MAX13487|MAX3485|SP3485|ADM2483|ADM485|SN75176|ST485|RS.?485/i,
+			purpose: 'RS485 差分收发器：把 UART 转为 A/B 差分信号，适合长距离、抗干扰通信；DE/RE 控制收发方向。',
+			checks: [
+				'A 比 B 高约 +0.2~5V 为逻辑 1；空闲时 A/B 间应有确定电平（偏置电阻）。',
+				'断电测 A-B 间电阻：总线两端各 120Ω 终端时约 60Ω；无穷大查终端电阻与断线。',
+				'收发异常先查 DE/RE 方向控制脚时序，再查 A/B 是否接反。',
+			],
+			faults: ['收发不了：方向控制脚错误或收发器击穿（A/B 对地短路）', '时好时坏：缺终端/偏置电阻，或屏蔽线未共地'],
+		},
+		{
+			id: 'can',
+			cat: 'interface',
+			label: 'CAN 总线收发器',
+			match: /TJA1050|TJA1042|TJA1040|TJA1020|SN65HVD|SN65HVDA|VP230|SIT1050|MCP2551|MAX3051|MAX3050|CAN.?TRANS/i,
+			purpose: 'CAN 总线收发器：把 MCU 的 CAN 控制器单端信号转成 CANH/CANL 差分信号，用于汽车 ECU、工业总线等。',
+			checks: [
+				'断电测 CANH-CANL 阻值：总线两端各 120Ω 终端时约 60Ω；无穷大查终端电阻或断线。',
+				'上电空闲时 CANH≈CANL≈2.5V（隐性）；发显性帧时 CANH≈3.5V、CANL≈1.5V。',
+				'TXD 脚空闲应为高电平；收发异常先查 CAN_H/CAN_L 是否反接、波特率与终端。',
+				'车载板卡：单个收发器损坏可拖死整条 CAN 总线，可逐个断开节点定位。',
+			],
+			faults: ['整条总线瘫痪：某节点 CANH/CANL 对地短路、终端丢失', '收不到帧：TXD 被拉死低或收发器击穿'],
+		},
+		{
+			id: 'ethernet',
+			cat: 'interface',
+			label: '以太网接口芯片',
+			match: /W5500|W5100|ENC28J60|LAN8720|LAN8742|RTL8201|KSZ8081|DP83848|YT85\d\d|ETHERNET|PHY/i,
+			purpose: '以太网 PHY/协议栈芯片：负责网口差分信号收发与 MAC 层通信；常配 25MHz 晶振与网络变压器。',
+			checks: [
+				'测电源（多路 3.3V/1.2V 等）与复位、晶振是否正常。',
+				'看 LINK/ACT 指示灯与网口差分对 A+/A−、B+/B− 是否虚焊；测 PHY 复位脚。',
+				'能识别但不通：查 IP/子网、变压器中心抽头供电与网络变压器是否损坏。',
+			],
+			faults: ['不识别：晶振未起振、PHY 复位异常', '丢包/断连：网络变压器或差分线对不良'],
+		},
+		{
+			id: 'io-expander',
+			cat: 'interface',
+			label: 'IO 扩展 / 接口扩展芯片',
+			match: /MCP23017|MCP23008|MCP23018|PCA9555|PCA9535|PCA9554|PCF8574|PCF8575|TCA9555|XL9535|AW9523|74HC595|74HC165/i,
+			purpose: 'IO 扩展 / 移位寄存器类接口芯片：通过 I2C/SPI/串行接口把 MCU 的少量引脚扩展成多路 GPIO，用于驱动 LED、按键、继电器或采集开关量，常见于主控引脚不够或需要远程 IO 的场景。',
+			checks: [
+				'先查通信总线：I2C 的 SDA/SCL 空闲应被上拉到 3.3V/5V；SPI 查 SCK/MOSI/MISO/CS 通断。',
+				'测 VDD 供电与 VSS 共地；RESET 脚应为高电平（低有效复位被拉低时芯片不响应）。',
+				'I2C 扫描应能读到地址（MCP23017 常见 0x20~0x27，由 A0~A2 决定）：读不到先查上拉、地址脚电平与虚焊。',
+				'写输出寄存器并翻转到对应引脚，看电平是否变化；IO 不动作时先查方向寄存器（IODIR）是否配置为输出。',
+			],
+			faults: ['总线无应答：地址脚悬空、上拉缺失或芯片击穿', '个别 IO 不动作：方向寄存器配置错误或引脚虚焊', '上电发烫：输出对地短路或电源接反'],
+		},
+		// ============ 存储 ============
+		{
+			id: 'eeprom-flash',
+			cat: 'memory',
+			label: 'EEPROM / NOR Flash',
+			match: /AT24C|24C\d{2}|93C\d{2}|W25Q|25Q\d|25X\d|SST25|GD25|MX25|W25X|FM24|EEPROM|FLASH|SPI.?FLASH/i,
+			purpose: '非易失存储：EEPROM（24Cxx，I2C）存配置/校准参数；NOR Flash（W25Qxx，SPI）存固件、字库、图片等。',
+			checks: [
+				'测 VCC（常见 3.3V）与去耦；I2C 型看 SCL/SDA 是否有上拉（约 4.7kΩ）到 VCC。',
+				'测 WP 写保护脚（应接高或悬空按设计）与 CS 片选是否被正确拉低；HOLD 脚不能被拉低。',
+				'读出全 0/全 F：多为 SPI 数据线虚焊、片选错误或器件已擦除。',
+			],
+			faults: ['读写出错：上拉缺失、CS 干扰、供电不稳', '器件发热：VCC 与 GND 反接或击穿'],
+		},
+		{
+			id: 'memory-dram',
+			cat: 'memory',
+			label: 'RAM/SDRAM 存储芯片',
+			match: /SDRAM|DDR\d?|PSRAM|SRAM|AS4C|IS42S|MT48LC|W98|HY57|K4B\d|W25N|NAND/i,
+			purpose: '运行内存（SDRAM/DDR/PSRAM）：给 MCU/SoC 提供运行空间；布线等长、阻抗与供电纹波对稳定性影响很大。',
+			checks: [
+				'测多路电源（如 3.3V/1.8V/1.1V）与 VREF 是否精确（常见 0.5×VDDQ）。',
+				'测时钟输入、片选/行地址有效；数据线虚焊会导致随机死机/花屏。',
+				'跑不起来先降频、查供电压降与去耦，再查焊接与反射（等长/端接）。',
+			],
+			faults: ['开机不稳定：电源纹波大、VREF 偏移', '随机死机：数据线虚焊或时序/等长问题'],
+		},
+		// ============ 时钟 ============
+		{
+			id: 'crystal',
+			cat: 'clock',
+			label: '晶振/振荡器',
+			match: /CRYSTAL|XTAL|OSC\d|HC-?49|32\.768|无源晶振|有源晶振|谐振器/i,
+			purpose: '时钟源：无源晶振与 MCU 内部反相器构成皮尔斯振荡器，提供系统主时钟或 RTC 32.768kHz；有源晶振直接输出时钟。',
+			checks: [
+				'无源晶振必须配对负载电容（常见 12~22pF）接地，电容漏电/虚焊会不起振。',
+				'上电后用示波器（高阻探头）看是否起振；无示波器时可换同规格晶振对比。',
+				'示波器探头负载会把 32.768kHz 振停，测量结果仅供参考。',
+				'MCU 不跑：先查晶振两端波形/偏置，再查 MCU 供电与复位。',
+			],
+			faults: ['不起振：负载电容错误、晶振虚焊/受潮、MCU 振荡脚损坏', 'RTC 走时不准：负载电容偏大偏小或晶振频偏'],
+		},
+		// ============ 分立 ============
+		{
+			id: 'diode-schottky-rect',
+			cat: 'discrete',
+			label: '二极管（肖特基/整流/开关）',
+			match: /SS\d{2,4}|1N5819|1N5822|BAT54|BAT46|MBR|1N400[1-7]|1N4148|1N914|BAV99|^M7\d|\bM7\b|^RS1|^ES1|S3M|US1|肖特基|整流管|开关二极管|DIODE/i,
+			purpose: '二极管：利用单向导电做整流、续流、防反接、钳位或开关。肖特基正向压降低、速度快；整流管耐压高；开关管（1N4148）速度快。',
+			checks: [
+				'万用表二极管档：红笔接阳极、黑笔接阴极，肖特基显示约 0.15~0.35V，硅管约 0.5~0.7V；反接应显示 OL（溢出）。',
+				'正反向都接近 0V → 击穿短路；正反向都 OL → 开路（注意拆下或断开一端再测，避免被并联回路干扰）。',
+				'上电测正向压降/压差：肖特基 0.2~0.4V，硅管 0.6~0.8V；异常偏大查虚焊或过流。',
+				'续流/保护二极管发烫：流过电流过大或耐压/电流选型不足。',
+			],
+			faults: ['电源防反接二极管击穿：上电短路、前级保护/保险动作', '整流管断路：无输出或输出电压不足', '续流二极管损坏：开关管/继电器线圈反峰击穿'],
+		},
+		{
+			id: 'tvs-zener',
+			cat: 'protection',
+			label: 'TVS/ESD/稳压二极管',
+			match: /SMAJ|SMBJ|SMCJ|P6KE|PESD|ESD\w|TVS|BZX|BZT|MM3Z|MMSZ|1N47\d\d|1N52\d\d|ZENER|稳压管|瞬态抑制/i,
+			purpose: '过压保护器件：TVS/ESD 在受到静电或浪涌时迅速导通把电压钳在安全范围，保护后级；稳压二极管利用反向击穿做基准或钳位。',
+			checks: [
+				'断电二极管档：TVS 单向型正向 0.5~0.7V、反向 OL；双向型正反均 OL 或对称压降；稳压管正向 0.7V、反向为稳压值附近（普通档不一定能量出）。',
+				'正反都接近 0V → TVS 已击穿短路，这是保护后最常见的现象；后级通常暂时完好，更换同型号即可。',
+				'检查是否接在电源/信号入口，核对极性（单向 TVS 阴极接正）；极性装反会持续导通漏电。',
+			],
+			faults: ['电源/信号对地短路：TVS 击穿（先排查后级是否也有问题）', '保护失效：器件开路或漏装，浪涌直接打坏后级'],
+		},
+		{
+			id: 'led',
+			cat: 'indicator',
+			label: '发光二极管（LED）',
+			match: /^LED|发光二极管|发光|WS2812|SK6812|RGB/i,
+			purpose: '指示/照明/背光：正向导通发光，需串限流电阻或在恒流驱动下工作；RGB/WS2812 内含驱动与恒流。',
+			checks: [
+				'二极管档：正向应亮且约 1.6~3.0V（红 1.8V、蓝白 2.8~3.2V 左右）；不亮看极性/焊点。',
+				'不亮先量限流电阻两端压降与 LED 两端压降：电阻有压差而 LED 无压降 → LED 开路或虚焊；两者都无压降 → 驱动端无输出。',
+				'MCU 直接驱动时核对电流（GPIO 通常 ≤ 8~20mA），限流电阻 (VCC−VF)/I 是否合理。',
+			],
+			faults: ['不亮：极性装反、限流电阻过大或虚焊', '常亮/闪烁异常：驱动三极管击穿或程序引脚配置错误'],
+		},
+		{
+			id: 'mosfet',
+			cat: 'discrete',
+			label: 'MOS 管（场效应管）',
+			match: /MOSFET|NMOS|PMOS|场效应|AO3\d{3}|AO4\d{3}|IRF\d|IRL\d|SI2\d{3}|SS23\d\d|2N7002|(?:^|[^0-9A-Za-z])230[12](?![0-9])|DMP|DMN|NCE\d/i,
+			purpose: 'MOS 管：电压控制型开关，用于负载开关、电机驱动、同步整流、电平转换。N 沟道常用于低边，P 沟道常用于高边。',
+			checks: [
+				'断电二极管档测体二极管：源极 S 到漏极 D 应有 0.4~0.7V 压降（N 沟道红笔 S 黑笔 D）；D-S 反向 OL；三脚间不能全通。',
+				'G-S 间电阻常态几百 kΩ 以上，应为 0 欧则应检查是否击穿；栅极悬空会误导通。',
+				'上电测 G 极驱动电压：逻辑电平 MOS 栅压 3.3~10V，未达到导通阈值会半导通发热。',
+				'带载发烫：驱动不足、并联体二极管导通或负载短路。',
+			],
+			faults: ['D-S 短路：击穿（多为过压/过流/ESD）', '不导通：栅极驱动丢失或 G-S 击穿', '半导通发热：栅极电压不足或斜率太慢'],
+		},
+		{
+			id: 'bjt',
+			cat: 'discrete',
+			label: '三极管（BJT）',
+			match: /S8050|S8550|S9012|S9013|S9014|2N3904|2N3906|2N2222|2N2907|BC847|BC807|MMBT|SS8050|SS8550|三极管/i,
+			purpose: '双极型三极管：小电流控制大电流，用于开关、放大或电平转换；基极电流控制集电极电流，需基极限流电阻。',
+			checks: [
+				'二极管档：基极 B 到集电极 C / 发射极 E 应单向导通约 0.6~0.7V（NPN 红笔 B）；C-E 之间正反都应 OL。',
+				'任意两脚都为 0V → 击穿；某脚 OL 且正反都不通 → 开路（断开一端再测更准）。',
+				'上电测 B-E 约 0.6~0.7V（导通时）、C-E 饱和压降约 0.1~0.3V；导通时 Vce 过高说明驱动不足或负载过流。',
+			],
+			faults: ['C-E 击穿：负载常通不停', 'B-E 开路：负载不动作', '放大区工作发热：偏置不对或负载过重'],
+		},
+		{
+			id: 'optocoupler',
+			cat: 'discrete',
+			label: '光耦（光电耦合器）',
+			match: /PC817|PC81\d|EL357|EL81\d|TLP\d{3}|6N137|6N136|4N35|TCMT|光耦|OPTO/i,
+			purpose: '光电耦合器：用光把输入侧与输出侧电气隔离，常用于开关电源反馈、PLC 输入隔离、通信隔离；输入为内部 LED，输出为光电三极管。',
+			checks: [
+				'输入侧（1/2 脚或 LED 脚）二极管档应约 1.0~1.3V 点亮/有压降；开路的先查限流电阻。',
+				'输出侧三极管：C-E 应单向有压降，不应击穿短路；重点检查长期高压侧是否击穿。',
+				'开关电源反馈光耦：光耦异常会导致输出电压漂移或打嗝；可短时在输出侧模拟导通验证。',
+			],
+			faults: ['原副边击穿：安全隔离失效（危险，需整体更换并检查反馈环路）', '输入 LED 老化：CTR 下降、反馈失效'],
+		},
+		{
+			id: 'relay',
+			cat: 'indicator',
+			label: '继电器',
+			match: /RELAY|继电器|HFE|JQC|SRD|G5LE|G6|T73/i,
+			purpose: '继电器：用线圈小电流控制触点大电流，实现弱电控强电与电气隔离；线圈两端通常需并联续流二极管。',
+			checks: [
+				'测线圈电阻（常见 70~400Ω），开路即坏；线圈通电应能听到吸合声，测常开/公共端是否导通。',
+				'线圈两端续流二极管装反或击穿会导致不吸合或电源短路。',
+				'驱动三极管/MOS 是否饱和：测驱动端对地电压与线圈电压。',
+			],
+			faults: ['不吸合：线圈开路、驱动管损坏、续流二极管短路', '触点粘连/接触电阻大：触点烧蚀，需更换'],
+		},
+		{
+			id: 'fuse',
+			cat: 'protection',
+			label: '保险丝/自恢复保险',
+			match: /PPTC|PTC|自恢复|保险|FUSE|^F\d+/i,
+			purpose: '过流保护：一次性保险丝熔断后断开；自恢复保险丝（PPTC）过流时发热呈高阻，冷却后恢复。',
+			checks: [
+				'断电电阻档：保险丝应为 0~几 Ω，开路=无穷大；PPTC 常态几欧到几十欧。',
+				'保险丝熔断通常意味着后级有短路，先测后级对地阻值再换，否则换一个烧一个。',
+			],
+			faults: ['开路：后级短路或过载', 'PPTC 老化：内阻变大、压降大导致后级欠压'],
+		},
+		{
+			id: 'varistor',
+			cat: 'protection',
+			label: '压敏电阻',
+			match: /VARISTOR|压敏|VR\d|RV\d|MOV|14D\d|10D\d|7D\d/i,
+			purpose: '压敏电阻：浪涌/过压时电阻骤降吸收能量，保护后级；常接在电源输入端或配合保险丝。',
+			checks: [
+				'断电测两端电阻应为高阻（MΩ 级）；只有几十欧或 0Ω 说明已损坏（常见爆裂、发黑）。',
+				'压敏损坏常伴随保险丝熔断，更换时核对压敏电压（如 14D471K 约 470V）。',
+			],
+			faults: ['电源输入端短路：压敏击穿（需连同保险丝一起检查）'],
+		},
+		// ============ 阻容感 ============
+		{
+			id: 'inductor',
+			cat: 'passive',
+			label: '电感/磁珠',
+			match: /^(L|FB)\d|INDUCTOR|电感|磁珠|FERRITE|BEAD|功率电感|共模/i,
+			purpose: '电感/磁珠：电感储能、滤波、升压/降压储能；磁珠抑制高频噪声。功率电感常见于 DC-DC 输出回路。',
+			checks: [
+				'断电电阻档：功率电感直流电阻很小（几十 mΩ~几 Ω），开路即损坏；磁珠也应为接近 0Ω。',
+				'电感外观鼓包/发黑/开裂、焊盘虚焊是 DC-DC 无输出的常见原因。',
+				'判断磁珠 vs 电感：看位号与封装（FB 多为磁珠，L 为电感）；饱和电流与封装相关。',
+			],
+			faults: ['开路/虚焊：DC-DC 无输出或供电断路', '磁珠烧断：后级短路导致过流'],
+		},
+		{
+			id: 'capacitor',
+			cat: 'passive',
+			label: '电容',
+			match: /^(C|EC|CE|TC)\d|CAP|电容|电解|钽|MLCC|铝电解|ECAP|TANT/i,
+			purpose: '电容：储能滤波、去耦、耦合、定时。靠近芯片电源脚的小电容是去耦（滤高频噪声）；大容量电解/钽电容多用于电源输入输出储能。',
+			checks: [
+				'断电二极管档/电阻档：健康电容应有“充电”过程——阻值从低往上爬；正反都 0Ω → 击穿短路（常见失效），都 OL → 可能开路或容量失效。',
+				'电解/钽电容注意极性：钽电容反接或超压会短路失效，鼓包/漏液直接更换。',
+				'电源纹波大/芯片复位：优先怀疑去耦电容虚焊或失效，可并联好电容试验。',
+			],
+			faults: ['电源对地短路：贴片电容/钽电容击穿（可用热成像或逐个拆下定位）', '容量衰减：纹波增大、系统不稳定'],
+		},
+		{
+			id: 'resistor',
+			cat: 'passive',
+			label: '电阻/排阻',
+			match: /^(R|RN|RP|RT|RS|R_)\d|电阻|排阻|毫欧/i,
+			purpose: '电阻：限流、分压、上拉/下拉、采样。上拉电阻把信号线拉到固定高电平；0Ω 电阻用作跳线/隔离。',
+			checks: [
+				'断电测阻值：读色环/丝印或从 BOM 获知标称值，并联回路会影响在线测量，必要时拆一端。',
+				'上电测两端压降：U=IR，可据此推算电流是否正常；压降异常大说明过流或阻值变大。',
+				'0Ω 电阻常作调试断点，烧断会导致供电/信号不通。',
+			],
+			faults: ['阻值变大/开路：过流烧断或虚焊', '阻值变小：受潮/并联回路，或贴错料'],
+		},
+		{
+			id: 'potentiometer',
+			cat: 'passive',
+			label: '电位器/可调电阻',
+			match: /POT|电位器|可调电阻|VR\d|TRIM/i,
+			purpose: '电位器：分压或调节阻值，用于音量、阈值、电压微调；三脚两端固定、中间滑动。',
+			checks: [
+				'断电测两端总阻值是否与标称一致；再量滑动端到两端阻值，旋转时是否平滑变化。',
+				'读数跳变/断断续续：触点氧化或磨损，可喷接触清洁剂或更换。',
+			],
+			faults: ['调节无效：滑动端开路或焊点虚焊', '跳变：碳膜磨损'],
+		},
+		// ============ 连接器/结构 ============
+		{
+			id: 'connector',
+			cat: 'connector',
+			label: '连接器/接插件',
+			match: /^((J|P|CN|CON|H|JP|USB|HDMI|TF|SD|RJ|DC|XT|PH|XH|ZH|GH|SH|SM|ZH|WJ|KF|DB)\d)|HEADER|CONN|SOCKET|连接器|排针|排母|插座|端子|USB|TYPE-?C|HDMI|RJ45|TF卡|SD卡/i,
+			purpose: '连接器/接插件：对外供电、通信或烧录的物理接口；常见故障是插拔受力导致的虚焊、引脚弯曲、相邻脚短路。',
+			checks: [
+				'先目检焊点：供电与地脚最容易虚焊/裂焊，补焊后复测。',
+				'断电测电源脚对地阻值（防反接/短路）；再上电量各脚电压是否与定义一致（如 USB 5V、VCC 3.3V/5V）。',
+				'数据线不通用：万用表通断档逐针量到板内对应网络；注意线序（交叉/直连）与外壳屏蔽脚。',
+			],
+			faults: ['接触不良：插针氧化、焊盘虚焊、座子内部弹片变形', '电源脚短路：插拔带电或异物/焊锡桥连'],
+		},
+		{
+			id: 'switch',
+			cat: 'indicator',
+			label: '按键/开关',
+			match: /^((SW|KEY|K|S|BTN)\d)|BUTTON|SWITCH|按键|开关|轻触/i,
+			purpose: '按键/开关：给 MCU 输入电平变化（通常低有效，配 10k 上拉与 100nF 消抖电容），或直接切断电源。',
+			checks: [
+				'断电通断档：按下时两脚应导通（0Ω），松开断开；多脚轻触开关注意哪两脚是常通。',
+				'上电测按下前后信号脚电平是否变化（常见 3.3V→0V）；无变化查上拉电阻/虚焊。',
+				'电源开关接触电阻大：测开关两端压降，压差大导致后级欠压。',
+			],
+			faults: ['按不动/不灵敏：触点氧化或弹片疲劳', '一直导通：触点粘连或焊锡短路'],
+		},
+		{
+			id: 'buzzer',
+			cat: 'indicator',
+			label: '蜂鸣器/扬声器',
+			match: /BUZZER|BEEP|蜂鸣|SPEAKER|SPK|LS\d|扬声器|喇叭/i,
+			purpose: '发声器件：有源蜂鸣器给电即响，无源蜂鸣器需 2~4kHz 方波驱动；二者不可直接互换。',
+			checks: [
+				'断电测阻抗：压电式几 kΩ 以上，电磁式几十 Ω；开路即坏。',
+				'上电测驱动端电压/波形（无源应为方波），三极管/MOS 驱动时检查驱动管是否导通。',
+			],
+			faults: ['不响：驱动管损坏、无源蜂鸣器没有 PWM 信号', '声音小/沙哑：谐振频率不对或驱动电压不足'],
+		},
+		{
+			id: 'testpoint',
+			cat: 'other',
+			label: '测试点/调试针',
+			match: /^(TP|TEST)\d|TESTPOINT|测试点|焊盘测试/i,
+			purpose: '测试点：引出关键网络（电源、地、复位、通信）方便调试与量产检测；本身不是器件，但能快速定位故障网络。',
+			checks: [
+				'对照原理图/丝印确认该测试点对应的网络，再按要求测电压或波形。',
+				'测试点焊盘脱落/氧化会造成误判，先确认接触可靠。',
+			],
+			faults: ['测不到信号：测试点网络名与实际不符，或探针没接触焊盘'],
+		},
+	];
+
+	// 前缀默认规则（兜底）
+	var PREFIX_RULES = [
+		{
+			id: 'ic-generic',
+			cat: 'compute',
+			label: '集成电路（IC）',
+			match: /^U\d+|^IC\d+|^N\d+|^D\d+(?=.*(IC|芯片))/i,
+			purpose: '通用集成电路：具体功能需结合型号（丝印）与原理图确认；先查供电脚、使能脚与输入/输出信号。',
+			checks: [
+				'测每个电源脚电压是否正常、去耦电容是否就近；测使能/复位脚电平。',
+				'测输入信号是否到达、输出是否跟随；对照手册核对外围阻容参数。',
+				'芯片发烫先测电源对地是否短路，排除后级后再判断芯片本身。',
+			],
+			faults: ['无输出：供电缺失、使能未拉高、外围元件虚焊', '发烫/短路：内部击穿或电源反接'],
+		},
+		{
+			id: 'transistor-generic',
+			cat: 'discrete',
+			label: '三极管/场效应管',
+			match: /^(Q|V|VT|T)\d+/i,
+			purpose: '开关管/放大管：用小信号控制负载通断；具体型号需看丝印（S8050/S8550/AO3400/2N7002 等）。',
+			checks: [
+				'断电用二极管档测各 PN 结（B-E、B-C 单向 0.6~0.7V；D-S 体二极管 0.4~0.7V），全通即击穿。',
+				'上电测控制端（B 极约 0.6~0.7V 导通，G 极 3~12V 导通），再看负载端是否动作。',
+			],
+			faults: ['击穿短路：负载常通或电源对地短路', '开路：负载不动作'],
+		},
+		{
+			id: 'diode-generic',
+			cat: 'discrete',
+			label: '二极管',
+			match: /^(D|VD|ZD|DZ)\d+/i,
+			purpose: '二极管：单向导电，用于整流、续流、防反、钳位；根据丝印与电路位置确认是普通/肖特基/TVS/稳压。',
+			checks: [
+				'二极管档正反测：正向 0.2~0.7V、反向 OL；都通=击穿，都断=开路。',
+				'上电测两端压差判断是否导通、电流是否过大（发烫）。',
+			],
+			faults: ['击穿短路：电源保护动作/负载常通', '开路：无输出或无续流保护'],
+		},
+		{
+			id: 'resistor-generic',
+			cat: 'passive',
+			label: '电阻',
+			match: /^R(N|P|T|S)?\d+/i,
+			purpose: '电阻：限流、分压、上下拉或采样；具体阻值看丝印（贴片电阻多为 3~4 位代码）或 BOM。',
+			checks: [
+				'断电测阻值是否与丝印标称一致（在线测量可能受并联回路影响）。',
+				'上电测两端压降推算电流；异常大说明过流或阻值漂移。',
+			],
+			faults: ['开路/变大：过流烧断或虚焊', '阻值变小于标称：并联回路或贴错料'],
+		},
+		{
+			id: 'capacitor-generic',
+			cat: 'passive',
+			label: '电容',
+			match: /^C\d+/i,
+			purpose: '电容：去耦/滤波/耦合/定时；小封装（0402/0603）多为去耦，大封装/黄色/黑色块多为储能与电解类。',
+			checks: [
+				'断电二极管档看充放电：阻值从低上升为正常；0Ω=击穿短路，OL 可能开路或小容量正常。',
+				'电源异常先查去耦电容是否虚焊或短路；电解/钽电容注意极性与鼓包。',
+			],
+			faults: ['击穿短路：电源对地短路', '容量失效：纹波大、复位异常'],
+		},
+		{
+			id: 'inductor-generic',
+			cat: 'passive',
+			label: '电感/磁珠',
+			match: /^(L|FB|FL|BEAD)\d+/i,
+			purpose: '电感/磁珠：滤波、储能、抑制噪声；位号 L 多为电感，FB 多为磁珠。',
+			checks: ['断电测直流电阻应很小（接近 0Ω）；开路=虚焊/烧断。', '上电发热/压降大说明后级过流或选型不足。'],
+			faults: ['开路：供电/滤波通路断开', '烧断：后级短路'],
+		},
+		{
+			id: 'crystal-generic',
+			cat: 'clock',
+			label: '晶振/时钟器件',
+			match: /^(Y|X|XTAL|OSC)\d+/i,
+			purpose: '时钟源：为 MCU、通信芯片提供基准时钟；无源晶振需配套负载电容。',
+			checks: ['看是否起振（示波器高阻探头），查负载电容是否漏电、晶振是否虚焊。', '起振但频率偏差大：负载电容不匹配或晶振参数错误。'],
+			faults: ['不起振：芯片不跑、通信波特率不对'],
+		},
+		{
+			id: 'connector-generic',
+			cat: 'connector',
+			label: '连接器/接插件',
+			match: /^(J|P|CN|CON|H|JP|USB|HDMI|TF|SD|RJ|DC|XT|PH|XH|ZH|GH)\d+/i,
+			purpose: '连接器/接插件：电源与信号出入口；插拔受力易导致焊点开裂或引脚短路。',
+			checks: ['目检+补焊供电脚；断电测电源脚对地；上电量各脚电压。', '数据线不通用断档逐针查线序。'],
+			faults: ['虚焊/短路/线序错'],
+		},
+		{
+			id: 'other-generic',
+			cat: 'other',
+			label: '其他元器件',
+			match: /.*/,
+			purpose: '未归类的元器件：请结合丝印型号、封装与原理图确认具体作用。',
+			checks: [
+				'先看位号、丝印型号与所在电路区域（电源/接口/主控周围），再查手册。',
+				'按“供电与地 → 复位/使能 → 时钟 → 通信”的顺序排查。',
+			],
+			faults: ['结合对应区域共性故障判断'],
+		},
+	];
+
+	// ------------------------------------------------------------------
+	// 工具函数
+	// ------------------------------------------------------------------
+	function upper(v) {
+		return String(v === undefined || v === null ? '' : v).toUpperCase();
+	}
+
+	function prefixOf(designator) {
+		var m = /^([A-Za-z]+)/.exec(String(designator || '').trim());
+		return m ? m[1].toUpperCase() : '';
+	}
+
+	function propsText(props) {
+		if (!props) return '';
+		if (typeof props === 'string') return props;
+		var parts = [];
+		for (var k in props) {
+			if (Object.prototype.hasOwnProperty.call(props, k) && props[k] !== undefined && props[k] !== null) {
+				parts.push(k + ':' + props[k]);
+			}
+		}
+		return parts.join(' ');
+	}
+
+	function haystackOf(c) {
+		return [c.designator, c.name, c.value, c.footprint, c.manufacturer, c.manufacturerId, c.supplierId, propsText(c.props)]
+			.map(upper)
+			.join(' ');
+	}
+
+	function findRule(comp) {
+		var hay = haystackOf(comp);
+		var i;
+		for (i = 0; i < PART_RULES.length; i++) {
+			if (PART_RULES[i].match.test(hay)) return PART_RULES[i];
+		}
+		// 前缀匹配：优先用位号前缀匹配（对 U/R/C 等更准确）
+		var pref = prefixOf(comp.designator);
+		if (pref) {
+			for (i = 0; i < PREFIX_RULES.length; i++) {
+				var r = PREFIX_RULES[i];
+				if (r.id !== 'other-generic' && r.match.test(pref + '9')) return r;
+			}
+		}
+		for (i = 0; i < PREFIX_RULES.length; i++) {
+			if (PREFIX_RULES[i].match.test(hay)) return PREFIX_RULES[i];
+		}
+		return PREFIX_RULES[PREFIX_RULES.length - 1];
+	}
+
+	/**
+	 * 分类：返回 { catId, catLabel, color, ruleId, label }
+	 */
+	function classifyComponent(comp) {
+		var rule = findRule(comp || {});
+		var cat = CAT_MAP[rule.cat] || CAT_MAP.other;
+		return {
+			catId: cat.id,
+			catLabel: cat.label,
+			catShort: cat.short,
+			color: cat.color,
+			ruleId: rule.id,
+			partType: rule.label,
+		};
+	}
+
+	function guessPinRole(pin, rule) {
+		var num = String(pin.number === undefined ? '' : pin.number);
+		if (rule && rule.pinMap && rule.pinMap[num]) return rule.pinMap[num];
+		var net = upper(pin.net);
+		if (!net) return '未连接/孤岛';
+		if (/^(GND|AGND|DGND|PGND|EARTH|VSS|0V)/.test(net) || /GND/.test(net)) return '地（GND）';
+		if (/VCC|VDD|VIN|VBAT|VREF|VREG|3V3|3\.3V|5V|12V|24V|V_?BUS|VBUS|PWR/.test(net)) return '电源（' + pin.net + '）';
+		if (/RESET|NRST|RST|BOOT/.test(net)) return '复位/启动';
+		if (/SWD|SWCLK|SWDIO|TXD|RXD|TX|RX|SCL|SDA|MISO|MOSI|SCK|CS|CAN|USB|D\+|D\-|DP|DM|CLK|SDA|SCL/.test(net)) return '信号（' + pin.net + '）';
+		return pin.net || '—';
+	}
+
+	/**
+	 * 生成单个元件的完整解剖信息（作用 + 辅助判断 + 常见故障 + 引脚）
+	 */
+	function buildDiagnosis(comp, options) {
+		comp = comp || {};
+		options = options || {};
+		var rule = findRule(comp);
+		var cat = CAT_MAP[rule.cat] || CAT_MAP.other;
+		var rawPins = Array.isArray(comp.pins) ? comp.pins : [];
+		var pins = [];
+		for (var i = 0; i < rawPins.length; i++) {
+			var p = rawPins[i] || {};
+			pins.push({
+				number: p.number !== undefined ? String(p.number) : String(p.padNumber || ''),
+				net: p.net !== undefined ? String(p.net) : '',
+				x: typeof p.x === 'number' ? p.x : null,
+				y: typeof p.y === 'number' ? p.y : null,
+				role: guessPinRole({ number: p.number !== undefined ? p.number : p.padNumber, net: p.net }, rule),
+			});
+		}
+		// 按数字优先、字母后缀排序，便于阅读
+		pins.sort(function (a, b) {
+			var na = parseInt(a.number, 10);
+			var nb = parseInt(b.number, 10);
+			if (!isNaN(na) && !isNaN(nb) && na !== nb) return na - nb;
+			return a.number.localeCompare(b.number);
+		});
+
+		var checks = (rule.checks || []).slice();
+		var faults = (rule.faults || []).slice();
+		var notes = [];
+		if (rule.note) notes.push(rule.note);
+		var layer = String(comp.layer === undefined ? '' : comp.layer);
+		if (comp.layer === 2 || /back|bottom/i.test(layer)) notes.push('该元件位于板子背面，测量时注意翻面与镜像丝印。');
+
+		return {
+			id: comp.id || '',
+			primitiveId: comp.primitiveId || comp.id || '',
+			designator: comp.designator || '(无位号)',
+			name: comp.name || comp.value || '',
+			footprint: comp.footprint || '',
+			manufacturer: comp.manufacturer || '',
+			manufacturerId: comp.manufacturerId || '',
+			supplierId: comp.supplierId || '',
+			layer: comp.layer,
+			layerText: (comp.layer === 2 || /back|bottom/i.test(layer)) ? '底层' : '顶层',
+			x: typeof comp.x === 'number' ? comp.x : null,
+			y: typeof comp.y === 'number' ? comp.y : null,
+			rotation: typeof comp.rotation === 'number' ? comp.rotation : 0,
+			catId: cat.id,
+			catLabel: cat.label,
+			color: cat.color,
+			ruleId: rule.id,
+			partType: rule.label,
+			purpose: rule.purpose,
+			checks: checks,
+			faults: faults,
+			notes: notes,
+			tips: LAYERED_TIPS,
+			pins: pins,
+		};
+	}
+
+	/**
+	 * 汇总整板信息
+	 */
+	function analyzeBoard(components) {
+		var list = Array.isArray(components) ? components : [];
+		var byCat = {};
+		var nets = {};
+		var i, j;
+		for (i = 0; i < CATEGORIES.length; i++) byCat[CATEGORIES[i].id] = 0;
+		for (i = 0; i < list.length; i++) {
+			var c = list[i] || {};
+			var cls = classifyComponent(c);
+			byCat[cls.catId] = (byCat[cls.catId] || 0) + 1;
+			var pins = c.pins || [];
+			for (j = 0; j < pins.length; j++) {
+				var net = pins[j] && pins[j].net;
+				if (net) nets[String(net)] = true;
+			}
+		}
+		var groups = [];
+		for (i = 0; i < CATEGORIES.length; i++) {
+			var cat = CATEGORIES[i];
+			if (byCat[cat.id] > 0) groups.push({ id: cat.id, label: cat.label, short: cat.short, color: cat.color, count: byCat[cat.id] });
+		}
+		return {
+			total: list.length,
+			netCount: Object.keys(nets).length,
+			byCat: byCat,
+			groups: groups,
+		};
+	}
+
+	/**
+	 * 生成“可复制”的纯文本判断摘要
+	 */
+	function formatSummary(diag) {
+		if (!diag) return '';
+		var lines = [];
+		lines.push('【' + diag.designator + '】' + (diag.name || '') + ' · ' + diag.partType + '（' + diag.catLabel + '）');
+		lines.push('作用：' + diag.purpose);
+		if (diag.checks && diag.checks.length) {
+			lines.push('辅助判断：');
+			for (var i = 0; i < diag.checks.length; i++) lines.push('  ' + (i + 1) + '. ' + diag.checks[i]);
+		}
+		if (diag.faults && diag.faults.length) {
+			lines.push('常见故障：');
+			for (var k = 0; k < diag.faults.length; k++) lines.push('  - ' + diag.faults[k]);
+		}
+		if (diag.pins && diag.pins.length) {
+			var p = [];
+			for (var m = 0; m < diag.pins.length; m++) {
+				p.push('#' + diag.pins[m].number + ' ' + (diag.pins[m].net || 'NC') + '（' + diag.pins[m].role + '）');
+			}
+			lines.push('引脚：' + p.join('；'));
+		}
+		lines.push('提示：以上为通用工程经验，具体以器件手册与实测为准。');
+		return lines.join('\n');
+	}
+
+	var API = {
+		CATEGORIES: CATEGORIES,
+		CAT_MAP: CAT_MAP,
+		PART_RULES: PART_RULES,
+		PREFIX_RULES: PREFIX_RULES,
+		LAYERED_TIPS: LAYERED_TIPS,
+		classifyComponent: classifyComponent,
+		buildDiagnosis: buildDiagnosis,
+		analyzeBoard: analyzeBoard,
+		formatSummary: formatSummary,
+		prefixOf: prefixOf,
+	};
+
+	global.AnatomyCore = API;
+})(typeof globalThis !== 'undefined' ? globalThis : this);
