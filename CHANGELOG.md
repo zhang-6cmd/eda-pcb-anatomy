@@ -1,5 +1,33 @@
 # 更新记录
 
+## 1.1.4（2026-12-18）
+
+1.1.2 的查漏补缺（代码同源，仅这一版做了产物与文档收口）：
+
+- **异常器件置顶**：报告第 2 节开头先给一行「⚠ 已测异常 N 个」（位号 + 进度 + 备注），精简模式下异常元件排在逐件清单最前。
+- **性能**：`analyzeBoard` 结果按同一份 `comps` 缓存，统计/图例/画布共用一次计算。
+- **权限自愈**：静默写盘失败一次后记住原因（不再反复试），点「刷新」清掉该标记，勾上「允许外部交互」后立刻生效。
+- **换版须知**：实测发现 EDA 对**同版本号**重复导入不会刷新已加载的 iframe，更新必须升版本号或先卸载再装（已写进 README 与复现说明）。
+- **报告异常字段修复**：`progressSnapshot()` 原先只传 `steps`/`note`，`flag` 被丢掉，导致真机上「标异常」的元件在报告里既没有汇总行、也没有置顶（单元测试因为直接喂了 flag 而没暴露）。现已补上 `flag` 并加 T19 断言守卫。
+- **换版实测**：同一版本号重复导入 EDA 不会刷新已加载的 iframe，必须升版本号（本版即由 1.1.3 升到 1.1.4 验证）。
+- 构建产物 `build/dist/pcb-anatomy_v1.1.4.eext`。
+
+## 1.1.2（2026-12-18）
+
+把 1.1.1 的导出与进度做到「现场敢用」，并修掉评审提出的存档/合并隐患：
+
+- **导出只点一次**：改用 `eda.sys_FileSystem.getDocumentsPath()` + `saveFileToFileSystem()` 把 `.md` 与 `.png` 静默写入系统「文档」目录，不再连弹两次系统保存框；该接口需开启扩展 **「允许外部交互」** 权限，未开启时自动退回 `saveFile`（原生另存为）并在状态栏说明原因、失败后记住不再反复试。
+- **导出结果三态**：① 报告 + 板图都写成功；② 报告已写、板图没写进去（单独提示，附失败原因，让你自行截图）；③ 完全失败才把全文 `fallbackCopy` 到剪贴板。修掉「md 已存盘却提示『保存接口未生效』并覆盖剪贴板」。
+- **报告精简 / 全量**：`core.buildReport(components, { mode })` 新增 `mode: 'brief' | 'full'`；工具栏「导出报告 ▾」出小菜单选择。精简模式逐件清单只写「已测过 / 有备注 / 标异常」的元件（无内容时给占位提示），全板速查表照旧全量并新增「已测」与「⚠」列；101 元件板从 104 KB 降到几 KB。
+- **异常标记**：详情面板加「⚠ 标异常」（`isFlagged` / `toggleFlag`，随板+位号持久化），徽标、速查表、精简报告都带 ⚠。
+- **进度不再串板**：存储升级为 `pcb_anatomy_progress_v2`，key 改为「工程 uuid::板名」（`boardIdentity()` 读 `eda.dmt_Project.getCurrentProjectInfo()`，取不到 uuid 用工程名）；老 v1 数据自动迁移。
+- **取消的勾选不会被复活**：合并逻辑由「步骤取并集」改为「按板级 `ts` 整块取新」；`saveStore` / `flushStore` 每次写盘前刷新 `ts`。
+- **版本号注入**：`scripts/build-iframe.mjs` 读 `extension.json` 的 `version` 注入模板占位符 `__ANATOMY_VERSION__`（与 `__ANATOMY_CORE__` 同机制），删掉 `exportReport()` 与 `buildReport()` 里硬编码的 `'1.1.1'`。
+- **恢复位号不被轮询抢走**：`setComponents()` 恢复上次位号时同步 `state.lastEdaSel = primitiveId`。
+- **README 权限表重写**：补上 `eda.sys_FileSystem.saveFile` / `getDocumentsPath` / `saveFileToFileSystem`、`sys_Storage` 的真实用途（整份进度与笔记、按工程隔离）、`dmt_Project.getCurrentProjectInfo`，并明确「唯一写本地磁盘的动作是导出报告」。
+- **测试**：新增 T15 版本注入、T16 精简/全量报告、T17 存储 key 与时间戳合并、T18 导出静默写盘与三态提示、T19 异常置顶与单次 analyzeBoard，`npm test` 19/19 通过。
+- 版本号升至 1.1.2，构建产物 `build/dist/pcb-anatomy_v1.1.2.eext`。
+
 ## 1.1.1（2026-12-18）
 
 修 1.1.0 的现场问题，并把「排查进度」做成可续的工单：

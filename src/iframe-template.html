@@ -64,6 +64,27 @@
 		.btn:hover { background: rgba(56, 242, 255, 0.18); border-color: var(--line2); }
 		.btn.on { background: rgba(56, 242, 255, 0.25); border-color: var(--accent); color: #fff; }
 		.btn:disabled { opacity: .4; cursor: not-allowed; }
+		/* 导出报告：按钮 + 精简/全量小菜单 */
+		.split { position: relative; display: inline-flex; }
+		.pop {
+			display: none; position: absolute; right: 0; top: calc(100% + 6px); z-index: 50;
+			min-width: 232px; padding: 5px; border-radius: 6px;
+			background: rgba(10, 18, 26, 0.97); border: 1px solid var(--line2);
+			box-shadow: 0 8px 22px rgba(0, 0, 0, 0.55);
+		}
+		.pop.show { display: block; }
+		.pop button {
+			display: block; width: 100%; text-align: left; padding: 7px 9px; margin: 0;
+			background: transparent; border: 0; border-radius: 4px; color: var(--text);
+			font: inherit; font-size: 11.5px; cursor: pointer; white-space: nowrap;
+		}
+		.pop button:hover { background: rgba(56, 242, 255, 0.18); color: #fff; }
+		.popnote {
+			margin: 4px 3px 2px; padding-top: 6px; border-top: 1px solid rgba(90, 130, 165, 0.35);
+			color: #7f9db9; font-size: 10px; line-height: 1.5; white-space: normal; max-width: 250px;
+		}
+		/* 详情面板里的「标异常」 */
+		.flagbtn.on { background: rgba(255, 176, 32, 0.22); border-color: #ffb020; color: #ffcf7a; }
 
 		/* 主体三栏 */
 		main { flex: 1 1 auto; min-height: 0; display: grid; grid-template-columns: 272px minmax(0, 1fr) 372px; gap: 0; }
@@ -269,7 +290,14 @@
 				<button class="btn" id="btnRefresh" title="重新读取当前 PCB 元件">刷新</button>
 				<button class="btn" id="btnFit" title="适应窗口">适应</button>
 				<button class="btn" id="btnIso" title="切换立体俯视">立体视角</button>
-				<button class="btn" id="btnReport" title="导出整板诊断报告（Markdown 维修工单 + 板图 PNG，含已测进度与维修笔记）">导出报告</button>
+				<div class="split" id="reportSplit">
+					<button class="btn" id="btnReport" title="导出整板诊断报告（Markdown 维修工单 + 板图 PNG，含已测进度与维修笔记）；点右侧箭头可选精简或全量">导出报告 ▾</button>
+					<div class="pop" id="reportMenu">
+						<button data-mode="brief">精简清单（已确认 / 有备注 / 标异常）</button>
+						<button data-mode="full">全量清单（全部元件，较长）</button>
+						<div class="popnote">默认写入系统「文档」目录，不弹保存框（需在 扩展管理器 → 已安装 → 配置 勾选「允许外部交互」；未开启则弹一次系统保存框）</div>
+					</div>
+				</div>
 			</div>
 		</header>
 		<main>
@@ -304,6 +332,8 @@
 
 	<script>
 /*__ANATOMY_CORE__*/
+		// 版本号由构建脚本从 extension.json 注入（scripts/build-iframe.mjs），避免手工改漏
+		var ANATOMY_VERSION = '__ANATOMY_VERSION__';
 	</script>
 	<script>
 /*__DEMO_DATA__*/
@@ -341,9 +371,15 @@
 			markerCompId: '',
 			stepMap: [],
 			powerTree: null,
-			// 排查进度持久化（按板名 + 位号隔离）
+			// 排查进度持久化（按「工程::板名」+ 位号隔离）
 			boardKey: '',
 			store: null,
+			// 静默写盘（外部交互权限）状态：失败一次后记住，避免每次导出都白试
+			noFs: false,
+			noFsReason: '',
+			// analyzeBoard 结果缓存（同一份 comps 只算一次，列表/统计/画布共用）
+			stats: null,
+			statsFor: null,
 		};
 
 		// ---------------- 小工具 ----------------
@@ -369,11 +405,11 @@
 			try { return obj && typeof obj[method] === 'function' ? obj[method]() : undefined; } catch (e) { return undefined; }
 		}
 
-		// ---------------- 排查进度持久化（按 板名 + 位号 + 步骤 隔离） ----------------
-		// 存储结构：{ v:1, boards: { <板名>: { last:'U4', comps: { <位号>: { steps:{ 步号:1 }, note:'' } } } } }
+		// ---------------- 排查进度持久化（按 工程+板 作 key，位号+步骤 作条目） ----------------
+		// 存储结构：{ v:2, boards: { '<工程uuid|工程名>::<板名>': { ts:169..., last:'U4', comps:{ '<位号>': { steps:{步号:1}, note:'', flag:0 } } } } }
 		// 双写：window.localStorage（同步、离线可用）+ EDA sys_Storage（跨面板/重启保留）
-		var LS_KEY = 'pcb_anatomy_progress_v1';
-		var CFG_KEY = 'pcb_anatomy_progress_v1';
+		var LS_KEY = 'pcb_anatomy_progress_v2';
+		var CFG_KEY = 'pcb_anatomy_progress_v2';
 		var saveTimer = null;
 
 		function parseStore(o) {
@@ -384,26 +420,34 @@
 		function readStoreLocal() {
 			try { return parseStore(window.localStorage.getItem(LS_KEY)); } catch (e) { return null; }
 		}
+		// 合并以「整块板」为单位按时间戳取新：不在已存在的步骤上做 OR，
+		// 否则 EDA 配置防抖写没落盘时会把刚取消的勾选又合并回来
 		function mergeStore(a, b) {
 			if (!a) return b; if (!b) return a;
-			var out = { v: 1, boards: {} }, keys = {}, k, d;
+			var out = { v: 2, boards: {} }, keys = {}, k;
 			for (k in a.boards) keys[k] = 1;
 			for (k in b.boards) keys[k] = 1;
 			for (k in keys) {
-				var A = (a.boards && a.boards[k]) || { comps: {} }, B = (b.boards && b.boards[k]) || { comps: {} };
-				var nb = { comps: {}, last: A.last || B.last || '' };
-				var ck = {};
-				for (d in (A.comps || {})) ck[d] = 1;
-				for (d in (B.comps || {})) ck[d] = 1;
-				for (d in ck) {
-					var ca = (A.comps && A.comps[d]) || { steps: {}, note: '' };
-					var cb = (B.comps && B.comps[d]) || { steps: {}, note: '' };
-					var steps = {}, s;
-					for (s in (ca.steps || {})) if (ca.steps[s]) steps[s] = 1;
-					for (s in (cb.steps || {})) if (cb.steps[s]) steps[s] = 1;
-					nb.comps[d] = { steps: steps, note: ca.note || cb.note || '' };
+				var A = (a.boards && a.boards[k]) || null, B = (b.boards && b.boards[k]) || null;
+				if (!A) { out.boards[k] = B; continue; }
+				if (!B) { out.boards[k] = A; continue; }
+				var ta = Number(A.ts || 0), tb = Number(B.ts || 0);
+				if (!ta && !tb) {
+					// 老数据没时间戳：逐条取并集（保留历史），仅作迁移兜底
+					var nb = { comps: {}, last: A.last || B.last || '', ts: 0 }, ck = {}, d;
+					for (d in (A.comps || {})) ck[d] = 1;
+					for (d in (B.comps || {})) ck[d] = 1;
+					for (d in ck) {
+						var ca = (A.comps && A.comps[d]) || { steps: {} }, cb = (B.comps && B.comps[d]) || { steps: {} };
+						var steps = {}, s;
+						for (s in (ca.steps || {})) if (ca.steps[s]) steps[s] = 1;
+						for (s in (cb.steps || {})) if (cb.steps[s]) steps[s] = 1;
+						nb.comps[d] = { steps: steps, note: ca.note || cb.note || '', flag: ca.flag || cb.flag || 0 };
+					}
+					out.boards[k] = nb;
+					continue;
 				}
-				out.boards[k] = nb;
+				out.boards[k] = tb >= ta ? B : A;
 			}
 			return out;
 		}
@@ -415,20 +459,67 @@
 					remote = parseStore(v);
 				} catch (e) {}
 			}
-			state.store = mergeStore(local, remote) || { v: 1, boards: {} };
+			state.store = mergeStore(local, remote) || { v: 2, boards: {} };
 			if (!state.store.boards) state.store.boards = {};
+			await adoptV1Store();
+		}
+		// v1.1.1 用的是 pcb_anatomy_progress_v1（key 只有板名）：升级到 v2 时把老进度并进来
+		var LS_KEY_V1 = 'pcb_anatomy_progress_v1';
+		async function adoptV1Store() {
+			var olds = [];
+			try {
+				var lo = parseStore(window.localStorage.getItem(LS_KEY_V1));
+				if (lo) olds.push(lo);
+			} catch (e) {}
+			if (state.edaOk) {
+				try {
+					var rv = await eda.sys_Storage.getExtensionUserConfig(LS_KEY_V1);
+					var ro = parseStore(rv);
+					if (ro) olds.push(ro);
+				} catch (e) {}
+			}
+			if (!olds.length) return;
+			var merged = false;
+			for (var i = 0; i < olds.length; i++) {
+				var bs = olds[i].boards || {};
+				for (var k in bs) {
+					if (state.store.boards[k]) continue;
+					state.store.boards[k] = bs[k];
+					merged = true;
+				}
+			}
+			if (merged) {
+				adoptLegacyBoard();
+				flushStore();
+			}
 		}
 		function boardRec(create) {
-			if (!state.store) state.store = { v: 1, boards: {} };
+			if (!state.store) state.store = { v: 2, boards: {} };
 			if (!state.store.boards) state.store.boards = {};
 			var k = state.boardKey || 'current';
 			if (!state.store.boards[k]) {
 				if (!create) return null;
-				state.store.boards[k] = { comps: {}, last: '' };
+				state.store.boards[k] = { comps: {}, last: '', ts: Date.now() };
 			}
 			var b = state.store.boards[k];
 			if (!b.comps) b.comps = {};
 			return b;
+		}
+		// 迁移 v1.1.1 的老键（只有板名）：把同名板数据认领到新键「工程::板名」下，避免升级后进度看着丢了
+		function adoptLegacyBoard() {
+			try {
+				var bs = state.store && state.store.boards;
+				if (!bs || !state.boardKey || bs[state.boardKey]) return;
+				var legacy = String(state.boardKey).split('::').pop();
+				if (!legacy || legacy === state.boardKey || !bs[legacy]) return;
+				var b = bs[legacy];
+				if (b && b.comps) {
+					b.ts = Date.now();
+					bs[state.boardKey] = b;
+					delete bs[legacy];
+					saveStore();
+				}
+			} catch (e) {}
 		}
 		function compRec(c, create) {
 			if (!c) return null;
@@ -447,6 +538,18 @@
 		function isStepDone(c, i) {
 			var r = compRec(c, false);
 			return !!(r && r.steps && r.steps[i]);
+		}
+		function isFlagged(c) {
+			var r = compRec(c, false);
+			return !!(r && r.flag);
+		}
+		function toggleFlag(c) {
+			if (!c) return false;
+			var r = compRec(c, true);
+			if (!r) return false;
+			r.flag = r.flag ? 0 : 1;
+			saveStore();
+			return !!r.flag;
 		}
 		function markStep(c, i, val) {
 			var r = compRec(c, true);
@@ -484,8 +587,16 @@
 			}
 			return { done: done, total: total, touched: touched };
 		}
+		function touchBoardTs() {
+			try {
+				if (state.store && state.store.boards && state.boardKey && state.store.boards[state.boardKey]) {
+					state.store.boards[state.boardKey].ts = Date.now();
+				}
+			} catch (e) {}
+		}
 		function flushStore() {
 			if (!state.store) return;
+			touchBoardTs();
 			try { window.localStorage.setItem(LS_KEY, JSON.stringify(state.store)); } catch (e) {}
 			if (state.edaOk) {
 				try { eda.sys_Storage.setExtensionUserConfig(CFG_KEY, state.store); } catch (e) {}
@@ -493,6 +604,7 @@
 		}
 		function saveStore() {
 			if (!state.store) return;
+			touchBoardTs();
 			try { window.localStorage.setItem(LS_KEY, JSON.stringify(state.store)); } catch (e) {}
 			if (saveTimer) clearTimeout(saveTimer);
 			saveTimer = setTimeout(function () {
@@ -508,7 +620,7 @@
 			if (!b || !b.comps) return out;
 			for (var k in b.comps) {
 				var r = b.comps[k] || {};
-				out[k] = { steps: r.steps || {}, note: r.note || '' };
+				out[k] = { steps: r.steps || {}, note: r.note || '', flag: r.flag || 0 };
 			}
 			return out;
 		}
@@ -597,13 +709,27 @@
 			return s || 'current';
 		}
 
-		async function setComponents(rawList, boardName) {
+		// 板身份：工程 uuid（取不到则工程名）+ 板名，避免两个工程里同名 PCB1 串进度
+		async function boardIdentity() {
+			var boardName = '';
+			try { boardName = (await getBoardName()) || ''; } catch (e) {}
+			boardName = String(boardName || '').trim() || '当前 PCB';
+			var projTag = '';
+			try {
+				var p = eda.dmt_Project && eda.dmt_Project.getCurrentProjectInfo ? await eda.dmt_Project.getCurrentProjectInfo() : null;
+				if (p) projTag = String(p.uuid || p.friendlyName || '');
+			} catch (e) {}
+			return { name: boardName, key: boardKeyOf((projTag ? projTag + '::' : '') + boardName) };
+		}
+
+		async function setComponents(rawList, boardName, boardKey) {
 			// 关键：重置状态之前先把上一次留在 EDA 画布上的高亮与标注清干净
 			await cleanupEdaOverlays();
-			var newKey = boardKeyOf(boardName || $('boardName').textContent);
+			var newKey = boardKey || boardKeyOf(boardName || $('boardName').textContent);
 			var boardChanged = newKey !== state.boardKey;
 			state.boardKey = newKey;
 			if (!state.store || boardChanged) await loadStore();
+			adoptLegacyBoard();
 			state.comps = (rawList || []).map(prepare);
 			state.byId = {}; state.byDesignator = {};
 			var minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
@@ -629,11 +755,24 @@
 			renderDetail(); fitView(); draw();
 			// 恢复上次查看的位号（同一块板）
 			var b = boardRec(false);
-			if (b && b.last && state.byDesignator[b.last]) select(state.byDesignator[b.last].id);
+			if (b && b.last && state.byDesignator[b.last]) {
+				var lc = state.byDesignator[b.last];
+				// 同步记下 EDA 侧的选中基线，否则 800ms 轮询会立刻把详情切到 EDA 当前选中项
+				state.lastEdaSel = lc.primitiveId;
+				select(lc.id);
+			}
+		}
+
+		// analyzeBoard 结果按「同一份 comps 数组」缓存：统计/图例/画布共用一次计算
+		function boardStats() {
+			if (state.statsFor === state.comps && state.stats) return state.stats;
+			state.stats = core.analyzeBoard(state.comps);
+			state.statsFor = state.comps;
+			return state.stats;
 		}
 
 		function renderStats() {
-			var a = core.analyzeBoard(state.comps);
+			var a = boardStats();
 			var pg = boardProgress();
 			var el = $('stats');
 			el.innerHTML =
@@ -644,7 +783,7 @@
 		}
 
 		function renderLegend() {
-			var a = core.analyzeBoard(state.comps);
+			var a = boardStats();
 			var html = '<span class="chip' + (state.filterCat === '' ? ' on' : '') + '" data-cat="">全部 ' + a.total + '</span>';
 			for (var i = 0; i < a.groups.length; i++) {
 				var g = a.groups[i];
@@ -789,10 +928,12 @@
 					'<div class="d-badges">' +
 						'<span class="badge cat" style="background:' + d.color + ';border-color:' + d.color + '">' + esc(d.catLabel) + '</span>' +
 						'<span class="badge">' + esc(d.partType) + '</span>' +
+						(isFlagged(c) ? '<span class="badge" style="background:#3a2a10;border-color:#ffb020;color:#ffcf7a">⚠ 已测异常</span>' : '') +
 					'</div>' +
 					'<div class="kv">' + kv + '</div>' +
 					'<div class="d-actions">' +
 						'<button class="btn" data-action="locate"' + (state.edaOk ? '' : ' disabled title="离线预览不可定位"') + '>在 PCB 中定位</button>' +
+						'<button class="btn flagbtn' + (isFlagged(c) ? ' on' : '') + '" data-action="flag" title="' + esc(isFlagged(c) ? '取消「已测异常」标记' : '标记为「已测异常」（测了确认有问题），导出报告时置顶列出') + '">' + (isFlagged(c) ? '⚠ 已标异常' : '⚠ 标异常') + '</button>' +
 						'<button class="btn" data-action="copy">复制判断要点</button>' +
 					'</div>' +
 				'</div>' +
@@ -802,7 +943,7 @@
 					'<button class="mini' + (state.stepMarkers ? ' on' : '') + '" data-action="toggleMarkers" title="' + esc(state.edaOk ? '把步骤编号标注到 EDA 画布（只读叠加，不改板）；切换元件自动清除' : '离线预览：在中间板图上显示步骤编号，在嘉立创EDA中会标注到真实画布') + '">' + (state.stepMarkers ? '● 画布标注已开' : '画布标注') + '</button></span></div>' +
 					'<ol class="checks">' + checks + '</ol>' +
 					'<div class="tips"><div>· 点某一步：定位并高亮对应焊盘；点「待测」勾选已测进度。</div></div></div>' +
-				'<div class="sec"><div class="sec-title">维修笔记<span class="sec-tools"><span style="color:#7f9db9;font-size:10px">按板名+位号自动保存</span></span></div>' +
+				'<div class="sec"><div class="sec-title">维修笔记<span class="sec-tools"><span style="color:#7f9db9;font-size:10px">按工程+板名+位号自动保存</span></span></div>' +
 					'<textarea class="memo" id="memoBox" placeholder="记实测电压/阻值、怀疑点、换件情况…（自动保存，导出报告时一并带上）">' + esc(noteOf(c)) + '</textarea></div>' +
 				'<div class="sec"><div class="sec-title">常见故障</div><ul class="faults">' + faults + '</ul></div>' +
 				'<div class="sec"><div class="sec-title">引脚与网络</div>' + pinsHtml + '</div>' +
@@ -1545,6 +1686,12 @@
 			if (act === 'toggleMarkers') { toggleStepMarkers(); return; }
 			if (!c) return;
 			if (act === 'locate') locate(c);
+			if (act === 'flag') {
+				var nowOn = toggleFlag(c);
+				renderDetail(); renderList(); draw(); renderStats();
+				setStatus(nowOn ? '⚠ 已标 ' + c.designator + ' 为「已测异常」' : '已取消 ' + c.designator + ' 的异常标记',
+					nowOn ? 'warn' : 'ok', nowOn ? '导出报告时会置顶列出（精简模式也会带上）' : '');
+			}
 			if (act === 'copy') {
 				var text = core.formatSummary(c.diag);
 				var done = function () { setStatus('● 已复制 ' + c.designator + ' 的判断要点', 'ok', '可直接粘贴到维修记录/工单'); };
@@ -1602,7 +1749,23 @@
 			$('btnIso').classList.toggle('on', state.iso);
 		});
 		$('btnRefresh').addEventListener('click', function () { refresh(); });
-		$('btnReport').addEventListener('click', function () { exportReport(); });
+		// 导出报告：先出精简/全量小菜单，避免默认一次性倒 100 KB 工单
+		$('btnReport').addEventListener('click', function (e) {
+			e.stopPropagation();
+			var m = $('reportMenu');
+			if (m) m.classList.toggle('show');
+		});
+		document.addEventListener('click', function () {
+			var m = $('reportMenu');
+			if (m && m.classList.contains('show')) m.classList.remove('show');
+		});
+		var rm = $('reportMenu');
+		if (rm) rm.addEventListener('click', function (e) {
+			e.stopPropagation();
+			var t = e.target && e.target.closest ? e.target.closest('[data-mode]') : null;
+			rm.classList.remove('show');
+			exportReport(t ? t.getAttribute('data-mode') : 'brief');
+		});
 		window.addEventListener('resize', function () { resizeCanvas(); draw(); });
 		// 关闭/隐藏面板时清掉画布叠加，避免下一次打开时残留高亮和编号
 		function cleanupOnUnload() {
@@ -1625,6 +1788,33 @@
 			var d = new Date(), p = function (n) { return (n < 10 ? '0' : '') + n; };
 			var base = String($('boardName').textContent || 'PCB').replace(/[\\/:*?"<>|\s]+/g, '_').slice(0, 40) || 'PCB';
 			return '诊断报告_' + base + '_' + d.getFullYear() + p(d.getMonth() + 1) + p(d.getDate()) + '-' + p(d.getHours()) + p(d.getMinutes()) + '.' + ext;
+		}
+		// 静默写盘：getDocumentsPath() + saveFileToFileSystem()，不弹系统保存框
+		// 返回 'doc'（已写入文档目录，路径记在 lastSavePath）或 ''（失败，原因记在 lastSaveErr）
+		var lastSavePath = '';
+		async function saveToDocuments(name, blob) {
+			lastSavePath = '';
+			if (!state.edaOk) return '';
+			var fs = eda.sys_FileSystem;
+			if (!fs || typeof fs.getDocumentsPath !== 'function' || typeof fs.saveFileToFileSystem !== 'function') {
+				lastSaveErr = 'eda.sys_FileSystem.getDocumentsPath / saveFileToFileSystem 不可用';
+				return '';
+			}
+			try {
+				var dir = await fs.getDocumentsPath();
+				if (!dir) { lastSaveErr = 'getDocumentsPath 返回空'; return ''; }
+				var sep = dir.indexOf('\\') >= 0 ? '\\' : '/';
+				var uri = /[\\/]$/.test(dir) ? dir + name : dir + sep + name;
+				var f = null;
+				try { f = new File([blob], name, { type: blob.type || 'application/octet-stream' }); } catch (e) { f = null; }
+				var ok = await fs.saveFileToFileSystem(uri, f || blob, name, true);
+				if (!ok) { lastSaveErr = 'saveFileToFileSystem 返回 false'; return ''; }
+				lastSavePath = uri;
+				return 'doc';
+			} catch (e) {
+				lastSaveErr = 'saveFileToFileSystem: ' + (e && e.message ? e.message : String(e));
+				return '';
+			}
 		}
 		var lastSaveErr = '';
 		// 保存文件：优先走 EDA 的 sys_FileSystem.saveFile（原生保存对话框），失败再退回浏览器下载
@@ -1660,7 +1850,8 @@
 				return '';
 			}
 		}
-		async function exportReport() {
+		async function exportReport(mode) {
+			mode = mode === 'full' ? 'full' : 'brief';
 			if (!state.comps.length) { setStatus('… 当前没有元件数据，无法导出报告', 'warn', '请先点「刷新」读取当前 PCB'); return; }
 			var mdName = stamp('md');
 			var pngName = mdName.replace(/\.md$/, '.png');
@@ -1669,31 +1860,71 @@
 				generatedAt: new Date(),
 				progress: progressSnapshot(),
 				imageName: pngName,
-				version: '1.1.1',
+				version: ANATOMY_VERSION,
+				mode: mode,
 			});
-			setStatus('… 正在导出诊断报告', 'warn', '包含电源树、逐件排查清单、已测进度与维修笔记');
-			var mdMode = await saveBlob(mdName, new Blob([md], { type: 'text/markdown;charset=utf-8' }));
-			var pngMode = '';
+			var modeTxt = mode === 'full' ? '全量（全部元件清单）' : '精简（已确认 / 有备注 / 标异常）';
+			setStatus('… 正在导出诊断报告 · ' + modeTxt, 'warn', 'Markdown 维修工单 + 板图 PNG，写入系统「文档」目录');
+			var mdBlob = new Blob([md], { type: 'text/markdown;charset=utf-8' });
+			var pngBlob = null, pngErr = '';
 			try {
 				var dataUrl = canvas.toDataURL('image/png');
 				var bin = atob(String(dataUrl).split(',')[1] || '');
 				var arr = new Uint8Array(bin.length);
 				for (var i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
-				pngMode = await saveBlob(pngName, new Blob([arr], { type: 'image/png' }));
-			} catch (e) {}
+				pngBlob = new Blob([arr], { type: 'image/png' });
+			} catch (e) { pngErr = '板图编码失败：' + (e && e.message ? e.message : String(e)); }
+
 			var pg = boardProgress();
-			if (mdMode === 'eda' && pngMode === 'eda') {
-				setStatus('● 已导出诊断报告', 'ok', mdName + ' ＋ ' + pngName + ' · 整板已测 ' + pg.done + '/' + pg.total);
-			} else if (mdMode === 'anchor') {
-				// 离线预览页：走浏览器下载
-				setStatus('● 报告已生成（浏览器下载）', 'ok',
-					mdName + (pngMode ? ' ＋ ' + pngName : '') + ' · 请在浏览器「下载」里取用');
-			} else {
-				// 保存接口不可用时至少把报告文本交到手上，避免整件事白做
-				fallbackCopy(md);
-				setStatus('● 已复制整板诊断报告到剪贴板', 'warn',
-					'EDA 保存接口未生效（' + (lastSaveErr || '未知原因') + '），已把 Markdown 全文复制，可直接粘贴到文档；板图请用截图');
+			// 1) 先静默写「文档」目录：一次点击、零系统对话框
+			//    （需要扩展「允许外部交互」权限；失败一次后记住，后续直接走保存框，不再反复试）
+			var mdMode = '';
+			if (!state.noFs) mdMode = await saveToDocuments(mdName, mdBlob);
+			if (mdMode === 'doc') {
+				var mdPath = lastSavePath, pngPath = '';
+				if (pngBlob) {
+					if (await saveToDocuments(pngName, pngBlob) === 'doc') pngPath = lastSavePath; else pngErr = lastSaveErr;
+				}
+				lastSaveErr = '';
+				if (pngPath) {
+					setStatus('● 已导出诊断报告 · ' + modeTxt, 'ok',
+						mdPath + '　＋　' + pngName + '（同目录）· 整板已测 ' + pg.done + '/' + pg.total);
+				} else {
+					// 报告已落盘，只有板图没写进去 → 不能报「保存失败」
+					setStatus('● 报告已保存，板图未写入', 'ok',
+						mdPath + ' · 板图未写盘' + (pngErr ? '（' + pngErr + '）' : '') + '，可点「适应」后单独截图');
+				}
+				return;
 			}
+			var docErr = state.noFs ? state.noFsReason : lastSaveErr;
+			if (/外部交互权限/.test(docErr || '')) {
+				state.noFs = true;
+				state.noFsReason = '未开启「允许外部交互」（扩展管理器 → 已安装 → 配置 里勾选，之后即可一键静默写入「文档」目录）';
+				docErr = state.noFsReason;
+			}
+			// 2) 静默写盘不可用 → 退回原生保存对话框
+			mdMode = await saveBlob(mdName, mdBlob);
+			if (mdMode === 'eda') {
+				var pngMode3 = pngBlob ? await saveBlob(pngName, pngBlob) : '';
+				if (pngMode3 === 'eda') {
+					setStatus('● 已导出诊断报告 · ' + modeTxt, 'ok',
+						mdName + ' ＋ ' + pngName + ' · 整板已测 ' + pg.done + '/' + pg.total + (docErr ? '　（静默写盘不可用：' + docErr + '）' : ''));
+				} else {
+					setStatus('● 报告已保存，板图未保存', 'ok', mdName + ' · 板图未保存' + (lastSaveErr ? '（' + lastSaveErr + '）' : '（保存框被取消）') + '，可单独截图');
+				}
+				return;
+			}
+			if (mdMode === 'anchor') {
+				// 离线预览页：走浏览器下载
+				var pngMode4 = pngBlob ? await saveBlob(pngName, pngBlob) : '';
+				setStatus('● 报告已生成（浏览器下载）', 'ok',
+					mdName + (pngMode4 === 'anchor' ? ' ＋ ' + pngName : '') + ' · 请在浏览器「下载」里取用');
+				return;
+			}
+			// 3) 都失败：至少把报告文本交到手上
+			fallbackCopy(md);
+			setStatus('● 已复制整板诊断报告到剪贴板', 'warn',
+				'保存接口不可用（' + (docErr || lastSaveErr || '未知原因') + '），已把 Markdown 全文复制，可直接粘贴到文档；板图请用截图');
 		}
 
 		// ---------------- EDA 数据接入 ----------------
@@ -1777,6 +2008,8 @@
 
 		async function refresh() {
 			if (state.loading) return;
+			// 刷新时给静默写盘一次新机会：用户可能刚去扩展管理器勾上了「允许外部交互」
+			state.noFs = false;
 			if (DEMO) { await loadDemo(); return; }
 			state.loading = true;
 			setStatus('… 读取当前 PCB 元件', 'warn', '正在清理上一次的画布标注并读取元件与焊盘网络');
@@ -1792,16 +2025,17 @@
 			}
 			state.edaOk = true;
 			try {
-				var name = await getBoardName();
+				var idn = await boardIdentity();
+				var name = idn.name;
 				var list = await collectFromEda();
 				if (!list.length) {
 					$('overlayMsg').className = 'overlay-msg show';
 					$('overlayMsg').innerHTML = '<div class="card"><div class="big">当前 PCB 没有可读取的元件</div>请确认当前标签页是 PCB 编辑器，且板上有元件；然后点右上角「刷新」。</div>';
-					await setComponents([], name);
+					await setComponents([], name, idn.key);
 					setStatus('● 当前 PCB 无元件', 'warn', name);
 				} else {
 					$('overlayMsg').className = 'overlay-msg';
-					await setComponents(list, name || '当前 PCB');
+					await setComponents(list, name || '当前 PCB', idn.key);
 					setStatus('● 已读取 ' + list.length + ' 个元件', 'ok', '点击元件查看作用与辅助判断；与 EDA 画布选中双向联动');
 				}
 			} catch (err) {

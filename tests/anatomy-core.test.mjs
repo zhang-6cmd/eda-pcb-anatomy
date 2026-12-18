@@ -8,6 +8,7 @@
  *   T5 构建产物完整性（iframe/index.html 与 demo/anatomy-preview.html）
  *   T6 同网络追踪 / T7 步骤映射焊盘 / T8 电源树 / T9 维修增强钩子 / T10 ESD 误判
  *   T11 保险丝方向 / T12 电感兜底 / T13 整板诊断报告
+ *   T14 叠加清理与持久化 / T15 版本注入 / T16 精简与全量报告 / T17 存储 key 与时间戳合并 / T18 导出静默写盘与三态提示
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -367,7 +368,7 @@ test('T14 面板重开/刷新会清理画布叠加，进度可持久化，报告
 	assert.match(ext, /addEventListener\('pagehide'/, '关闭面板应清理叠加');
 	assert.match(ext, /addEventListener\('beforeunload'/);
 	// 2. 进度持久化：localStorage + EDA sys_Storage，按板名+位号隔离
-	assert.match(ext, /pcb_anatomy_progress_v1/);
+	assert.match(ext, /pcb_anatomy_progress_v2/);
 	assert.match(ext, /sys_Storage\.setExtensionUserConfig/);
 	assert.match(ext, /function isStepDone\(c, i\)/, '已测状态应按元件+步骤键读取');
 	assert.match(ext, /b\.last/, '应记住上次查看的位号');
@@ -381,4 +382,118 @@ test('T14 面板重开/刷新会清理画布叠加，进度可持久化，报告
 	// 5. 维修笔记输入即保存
 	assert.match(ext, /id="memoBox"/);
 	assert.match(ext, /setNote\(c, t\.value\)/);
+});
+
+test('T15 版本号由 extension.json 注入，界面不再硬编码', () => {
+	const extJson = JSON.parse(fs.readFileSync(path.join(root, 'extension.json'), 'utf-8'));
+	const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf-8'));
+	assert.equal(extJson.version, pkg.version, 'extension.json 与 package.json 版本必须一致');
+	const ext = fs.readFileSync(path.join(root, 'iframe/index.html'), 'utf-8');
+	const demo = fs.readFileSync(path.join(root, 'demo/anatomy-preview.html'), 'utf-8');
+	for (const [name, html] of [['iframe', ext], ['demo', demo]]) {
+		assert.ok(!html.includes('__ANATOMY_VERSION__'), `${name} 里不应残留版本占位符`);
+		assert.ok(html.includes(`var ANATOMY_VERSION = '${extJson.version}'`), `${name} 应注入 extension.json 的版本号`);
+	}
+	const tpl = fs.readFileSync(path.join(root, 'src/iframe-template.html'), 'utf-8');
+	assert.ok(!/version:\s*'\d+\.\d+\.\d+'/.test(ext), '导出的报告版本号不应硬编码');
+	assert.match(tpl, /version: ANATOMY_VERSION/, '模板应使用注入的版本常量');
+	const core = fs.readFileSync(path.join(root, 'src/anatomy-core.js'), 'utf-8');
+	assert.ok(!/opts\.version \|\| '\d+\.\d+\.\d+'/.test(core), 'buildReport 默认版本应为空，交给调用方注入');
+});
+
+test('T16 精简模式只导已确认/有备注/标异常，全量导出全部元件', () => {
+	const progress = {
+		U2: { steps: { 0: 1 }, note: '输出 3.29V' },
+		U1: { steps: {}, note: '', flag: 1 },
+	};
+	const opts = { boardName: '测试板 v0', progress, version: '1.1.2' };
+	const brief = core.buildReport(fixture.components, { ...opts, mode: 'brief' });
+	const full = core.buildReport(fixture.components, { ...opts, mode: 'full' });
+	// 精简：已勾选 + 标异常的进清单，其余不进；速查表始终全量
+	assert.match(brief, /### U2 ·/, '已测且有备注的元件应出现在精简清单');
+	assert.match(brief, /### U1 ·/, '标异常的元件应出现在精简清单');
+	assert.ok(!/### J1 ·/.test(brief), '既没测也没备注的元件不应出现在精简清单');
+	assert.match(brief, /\| J1 \|/, '速查表仍应覆盖全板元件');
+	assert.match(brief, /⚠/, '速查表应带异常标记列');
+	// 全量：包含所有元件且更长
+	assert.match(full, /### J1 ·/);
+	assert.ok(full.length > brief.length * 1.5, `全量应明显长于精简（brief=${brief.length}, full=${full.length}）`);
+	// 精简且什么都没有时给提示而不是空章节
+	const empty = core.buildReport(fixture.components, { boardName: '空进度板', progress: {}, mode: 'brief' });
+	assert.match(empty, /逐件清单为空/, '无进度时应给出占位提示');
+});
+
+test('T17 存储按工程+板名隔离，合并按时间戳取新', () => {
+	const tpl = fs.readFileSync(path.join(root, 'src/iframe-template.html'), 'utf-8');
+	// board key 带工程 uuid（或工程名）
+	assert.match(tpl, /async function boardIdentity\(\)/, '应有板身份解析（工程 + 板名）');
+	assert.match(tpl, /getCurrentProjectInfo/, '应从 dmt_Project 取当前工程信息');
+	assert.match(tpl, /projTag \+ '::'.*boardName/, '存储 key 应为「工程::板名」');
+	// 保存时刷新时间戳，避免防抖窗口内关面板导致取消的勾选被合并回来
+	assert.match(tpl, /function touchBoardTs\(\)/, '应有板级时间戳刷新');
+	const saveAt = tpl.indexOf('function saveStore()');
+	const flushAt = tpl.indexOf('function flushStore()');
+	assert.ok(saveAt > 0 && flushAt > 0);
+	assert.ok(tpl.slice(saveAt, saveAt + 400).includes('touchBoardTs()'), 'saveStore 应刷新时间戳');
+	assert.ok(tpl.slice(flushAt, flushAt + 400).includes('touchBoardTs()'), 'flushStore 应刷新时间戳');
+	// v2 结构 + 按 ts 取新
+	assert.match(tpl, /pcb_anatomy_progress_v2/);
+	assert.match(tpl, /\.ts/, '板记录应带 ts');
+	// v1（只有板名、旧存储键）的老进度要能并进来
+	assert.match(tpl, /var LS_KEY_V1 = 'pcb_anatomy_progress_v1'/, '应能读到 v1 老存储键');
+	assert.match(tpl, /async function adoptV1Store\(\)/, '应有 v1 → v2 迁移');
+	assert.match(tpl, /function adoptLegacyBoard\(\)/, '应把只有板名的老 key 认领到「工程::板名」');
+});
+
+test('T18 导出：静默写入文档目录，md/png 结果三态提示', () => {
+	const ext = fs.readFileSync(path.join(root, 'iframe/index.html'), 'utf-8');
+	assert.match(ext, /async function saveToDocuments/, '应有静默写盘函数');
+	assert.match(ext, /getDocumentsPath\(\)/, '应先取文档目录');
+	assert.match(ext, /saveFileToFileSystem\(uri, f \|\| blob, name, true\)/, '应静默写文件而不是弹保存框');
+	// 先静默、失败才退回保存对话框
+	const fnAt = ext.indexOf('async function exportReport');
+	const body = ext.slice(fnAt, fnAt + 4200);
+	const docAt = body.indexOf('await saveToDocuments(mdName');
+	const dlgAt = body.indexOf('await saveBlob(mdName');
+	assert.ok(docAt >= 0 && dlgAt > docAt, '应优先静默写盘，失败再退回保存对话框');
+	// 三态：两份都成功 / 报告成功板图失败 / 全失败复制
+	assert.match(body, /报告已保存，板图未写入/, 'md 成功 png 失败要有单独提示');
+	assert.match(body, /报告已保存，板图未保存/, '保存框路径下也要区分');
+	assert.match(body, /fallbackCopy\(md\)/, '完全失败才复制全文');
+	// 报告精简/全量菜单
+	assert.match(ext, /id="reportMenu"/, '应有精简/全量菜单');
+	assert.match(ext, /exportReport\(t \? t\.getAttribute\('data-mode'\) : 'brief'\)/, '菜单应按模式导出');
+	assert.match(ext, /mode: mode,/, 'buildReport 应收到 mode');
+	// 异常标记 UI 与恢复态基线
+	assert.match(ext, /data-action="flag"/, '详情应有「标异常」按钮');
+	assert.match(ext, /state\.lastEdaSel = lc\.primitiveId/, '恢复上次位号时应同步选中基线');
+});
+
+test('T19 报告置顶异常元件，且列表只算一次 analyzeBoard', () => {
+	const progress = { U2: { steps: {}, note: '', flag: 1 }, U1: { steps: { 0: 1 }, note: '供电正常' } };
+	const brief = core.buildReport(fixture.components, { boardName: '测试板', progress, mode: 'brief' });
+	const mark = brief.indexOf('已测异常');
+	assert.ok(mark > 0, '应有一段「已测异常」汇总');
+	assert.ok(mark > brief.indexOf('## 2.'), '异常汇总应在第 2 节内');
+	assert.ok(mark < brief.indexOf('### ', brief.indexOf('## 2.')), '异常汇总应出现在逐件清单之前');
+	// 精简模式：标异常元件排在其他已测元件之前
+	const iFlag = brief.indexOf('### U2 ·');
+	const iDone = brief.indexOf('### U1 ·');
+	assert.ok(iFlag > 0 && iDone > 0 && iFlag < iDone, `异常元件应排在前面（U2@${iFlag}, U1@${iDone}）`);
+	// 速查表保留 ⚠ 标记
+	assert.match(brief, /\| U2 \|.*⚠/, '速查表该行应带 ⚠');
+	// 无异常时不出现空汇总
+	const clean = core.buildReport(fixture.components, { boardName: '测试板', progress: {}, mode: 'brief' });
+	assert.ok(!/已测异常/.test(clean), '没有异常元件时不应出现汇总行');
+
+	const tpl = fs.readFileSync(path.join(root, 'src/iframe-template.html'), 'utf-8');
+	const statsCalls = (tpl.match(/core\.analyzeBoard\(/g) || []).length;
+	assert.equal(statsCalls, 1, `analyzeBoard 应只在缓存函数里调用一次，实际 ${statsCalls} 次`);
+	assert.match(tpl, /function boardStats\(\)/, '应有 analyzeBoard 结果缓存');
+	assert.match(tpl, /state\.noFs = false;[\s\S]{0,80}if \(DEMO\)/, '刷新时应重置静默写盘失败标记');
+	assert.match(tpl, /noFs: false,/, 'state 里应声明 noFs');
+	// 报告要拿到异常标记：progressSnapshot 必须把 flag 传给 buildReport（v1.1.3 曾漏掉，报告里看不到异常）
+	const snapAt = tpl.indexOf('function progressSnapshot()');
+	const snapBody = tpl.slice(snapAt, snapAt + 500);
+	assert.match(snapBody, /flag: r\.flag \|\| 0/, 'progressSnapshot 应带上 flag，否则报告里的异常汇总永远为空');
 });

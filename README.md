@@ -41,6 +41,24 @@
 3. **导出整板诊断报告**：工具栏「导出报告」→ Markdown 维修工单（电源树/上电顺序表、电源网络明细、逐件清单含 `[x]/[ ]` 已测勾选与焊盘提示、维修备注、全板作用速查）+ 同名板图 PNG，经 `eda.sys_FileSystem.saveFile` 落盘；离线预览页走浏览器下载，接口不可用时把全文复制到剪贴板兜底。
 4. **电源树修正**：删死代码 `protByNet`；保险丝方向改为「连接器输入口 → 网络名 → 引脚顺序」打分判定（脚号反了不倒挂）；`inductor-generic` 兜底电感也参与 Buck 的 SW→电感→VCC 链路；点上电顺序某一步会同时定位器件并高亮该级网络。
 
+### 1.1.2 新增：导出更省事 + 进度不串板
+
+1. **导出只点一次、不再弹两次保存框**：改用 `eda.sys_FileSystem.getDocumentsPath()` + `saveFileToFileSystem()` 把 Markdown 报告与板图 PNG **静默写入系统「文档」目录**（文件名 `诊断报告_<板名>_<时间>.md/.png`）。该接口需要扩展开启 **「允许外部交互」** 权限（扩展管理器 → 已安装 → PCB 解剖台 →「配置」页勾选，EDA 会提示「扩展外部交互功能已启用！」）；未开启时自动退回系统保存对话框，并在状态栏说明原因、提示去开启，不会卡住导出。
+2. **导出结果三态提示**：报告与板图都写成功 / 报告已写但板图没写进去（单独提示，不再一律报「保存接口未生效」）/ 完全失败才把全文复制到剪贴板 —— 不会再出现「md 已存盘却提示失败还覆盖剪贴板」。
+3. **报告分精简与全量**：工具栏「导出报告 ▾」可选「精简清单（已确认 / 有备注 / 标异常）」或「全量清单」。精简模式下逐件清单只写你真正查过的元件，全板速查表照旧覆盖 101 个元件，工单从 104 KB 降到几 KB，维修现场翻得动。
+4. **异常标记**：详情面板新增「⚠ 标异常」，标记「测了确认有问题」的元件；徽标与速查表都带 ⚠，精简导出时置顶带上。
+5. **进度不再串板**：存储 key 从「板名」升级为「工程 uuid::板名」（`pcb_anatomy_progress_v2`，v1 数据自动迁移），两个工程里都叫 `PCB1` 的板不再共用进度和笔记。
+6. **勾选不会被「复活」**：EDA 配置是 500 ms 防抖写，合并逻辑从「步骤取并集」改为「按板级时间戳整块取新」，防抖窗口内关面板也不会把刚取消的勾选合并回来。
+7. **版本号不再硬编码**：构建脚本从 `extension.json` 读 `version` 注入模板占位符 `__ANATOMY_VERSION__`（与内联规则库同一套机制），报告里印的版本永远等于实际构建版本。
+8. **恢复上次位号不再被轮询抢走**：`setComponents()` 恢复上次查看的位号时同步写 `state.lastEdaSel`，800 ms 的 EDA 选中轮询不会立刻把详情切到画布当前选中项。
+
+### 1.1.4 新增：报告更敢直接给维修师傅 + 换版不踩坑
+
+1. **异常器件置顶**：报告第 2 节开头先给一行「⚠ 已测异常 N 个（位号 + 进度 + 备注）」，精简模式下这些元件排在逐件清单最前面，翻 100 多个元件找「哪一个测出问题了」这件事没了。
+2. **性能**：`analyzeBoard` 结果按同一份元件数组缓存，统计/图例/画布共用一次计算（原先每次渲染要算两遍，101 件板每次重绘都白烧一遍 CPU）。
+3. **权限自愈**：静默写盘失败一次后记住原因、不再反复试；点「刷新」会清掉该标记，方便刚去勾了「允许外部交互」的人立刻生效，不用关面板。
+4. **换版须知**（实测踩到）：嘉立创EDA 对**同一版本号**的重复导入不会刷新已加载的 iframe，界面上看着「装了新版」其实还在跑旧代码。更新请用新版本号，或先在扩展管理器里卸载再导入。
+
 ## 2. 功能清单
 
 - **内置规则库**：覆盖 11 大分类、37 条器件规则（MCU、LDO、DC-DC、充电管理、运放、555、逻辑门、驱动阵列、ADC/传感器、USB 转串口、RS232/RS485/CAN、以太网、EEPROM/Flash、DRAM、晶振、二极管、TVS/稳压（含 USBLC6/SRV05/NUP/TPD 等 ESD 阵列）、LED、MOS、三极管、光耦、继电器、保险丝、压敏、电感/磁珠、电容、电阻、电位器、连接器、按键、蜂鸣器、测试点、IO 扩展/移位寄存器），带位号前缀兜底规则与通用排查步骤。
@@ -51,6 +69,7 @@
 - **读取真实 EDA 数据**：元件位号、型号、封装、立创编号、坐标、层、厂商，以及每个焊盘的脚号与所属网络。
 - **定位与选中**：调用 EDA 的画布选择与缩放 API，真正落到 EDA 编辑器上，不是只读界面。
 - **离线预览**：`demo/anatomy-preview.html` 是注入演示板数据（AX-7，36 个元件）的单文件离线页，不装 EDA 也能直接双击在浏览器里体验界面与规则库。
+- **整板诊断报告**：工具栏「导出报告 ▾」可选「精简（已确认 / 有备注 / 标异常）」或「全量」，Markdown 维修工单 + 板图 PNG 默认静默写入系统「文档」目录；报告内含电源树与上电测量表、逐件排查清单（已测 `[x]`、焊盘提示、维修备注）、已测异常汇总与全板速查表（带「已测」「⚠」列）。
 - **纯本地、零联网**：不发起任何网络请求、不写回 PCB、不修改工程文件。
 
 ## 3. 安装与使用
@@ -61,15 +80,15 @@
 
 1. 打开 嘉立创EDA 专业版（本插件基于 API 3.2+，实测客户端版本 V4.1.128）。
 2. 打开任意 PCB 工程 → 顶部菜单 `高级 → 扩展管理器(E)...` 或开始页的扩展管理器入口。
-3. 点击 `导入`，选择 `pcb-anatomy_v1.1.1.eext`（或仓库 Releases / `build/dist` 下的构建产物）。
+3. 点击 `导入`，选择 `pcb-anatomy_v1.1.4.eext`（或仓库 Releases / `build/dist` 下的构建产物）。
 4. 导入成功后扩展列表出现「PCB 解剖台 · 元件作用助手」。
 
 **方式 B：从源码构建**
 
 ```bash
 npm install
-npm test          # 14 项测试（T1–T5 基础、T6 网络、T7 步骤焊盘、T8 电源树、T9 产物钩子、T10 ESD 误判、T11 保险丝方向、T12 电感兜底、T13 报告内容、T14 清理/持久化静态校验）
-npm run build     # 生成 build/dist/pcb-anatomy_v1.1.1.eext
+npm test          # 19 项测试（T1–T10 基础/网络/焊盘/电源树/产物钩子/ESD 回归，T11 保险丝方向，T12 电感兜底，T13 报告内容，T14 叠加清理与持久化，T15 版本注入，T16 精简/全量报告，T17 存储 key 与时间戳合并，T18 导出静默写盘与三态提示，T19 异常置顶与单次 analyzeBoard）
+npm run build     # 生成 build/dist/pcb-anatomy_v1.1.4.eext
 ```
 
 ### 使用步骤
@@ -91,22 +110,29 @@ npm run build     # 生成 build/dist/pcb-anatomy_v1.1.1.eext
 
 ## 4. 工具权限与安全说明（重要）
 
-本插件只使用以下嘉立创EDA 扩展 API，**全部为读取/定位类**，没有写回 PCB 或联网的调用：
+本插件调用的嘉立创EDA 扩展 API 分三类：**只读读取**、**只改界面视图**（选中/缩放/高亮/叠加标注，不改 PCB 数据）、以及**唯一的写本地磁盘**（仅在你点「导出报告」时写 Markdown 与 PNG 文件）。
 
 | API | 用途 | 性质 |
 | --- | --- | --- |
 | `eda.pcb_PrimitiveComponent.getAll()` / `getAllPins()` | 读取元件、焊盘脚号与网络 | 只读 |
+| `eda.pcb_Net.getNetLength` | 读网络布线长度（未布线时为 0） | 只读 |
+| `eda.dmt_Board.getCurrentBoardInfo` / `eda.dmt_SelectControl.getCurrentDocumentInfo` / `eda.dmt_Project.getCurrentProjectInfo` | 取当前 PCB 名与当前工程 uuid/名称（作为排查进度的隔离 key） | 只读 |
 | `eda.pcb_SelectControl.doSelectPrimitives` / `clearSelected` / `getAllSelectedPrimitives_PrimitiveId` | 选中/取消选中元件，轮询画布选中状态 | 仅改变界面选中态 |
 | `eda.dmt_EditorControl.zoomTo` | 把 EDA 画布缩放到所选元件 | 仅改变视图 |
-| `eda.pcb_Net.highlightNet` / `unhighlightNet` / `getNetLength` | 高亮/取消高亮整条网络、读网络长度（未布线时为 0） | 只读 + 界面高亮；失败自动降级为板图橙框标注 |
-| `eda.dmt_EditorControl.generateIndicatorMarkers` / `removeIndicatorMarkers` | 把测量步骤对应的焊盘以编号圆点叠加到 EDA 画布 / 清除；切换元件或关闭面板时清除 | 只读画布叠加标注，不改 PCB |
-| `eda.dmt_Board.getCurrentBoardInfo` / `eda.dmt_SelectControl.getCurrentDocumentInfo` | 取当前 PCB 名称 | 只读 |
+| `eda.pcb_Net.highlightNet` / `unhighlightNet` | 高亮/取消高亮整条网络 | 仅界面高亮；失败自动降级为板图橙框标注 |
+| `eda.dmt_EditorControl.generateIndicatorMarkers` / `removeIndicatorMarkers` | 把测量步骤对应的焊盘以编号圆点叠加到 EDA 画布 / 清除；切换元件、刷新或关闭面板时清除 | 只读画布叠加标注，不改 PCB |
+| `eda.sys_Storage.getExtensionUserConfig` / `setExtensionUserConfig` | 存整份排查进度：按「工程 + 板名 + 位号 + 步骤」记录已测勾选、维修备注、异常标记、上次查看位号（约每 500 ms 防抖写一次）；另存一个 `pcb_anatomy_focus` 位号用于菜单「解剖当前选中的元件」跨窗口聚焦 | 仅写插件自己的配置项，不碰工程文件 |
+| `eda.sys_FileSystem.getDocumentsPath` / `saveFileToFileSystem` | 导出诊断报告时把 `.md` 与 `.png` 静默写入系统「文档」目录（需开启「允许外部交互」权限，否则该接口直接抛错、自动退回保存对话框） | **写本地文件**（仅导出动作触发） |
+| `eda.sys_FileSystem.saveFile` | 静默写盘不可用时的兜底：弹系统「另存为」对话框保存报告 | **写本地文件**（仅导出动作触发） |
 | `eda.sys_IFrame.openIFrame` | 打开解剖面板 iframe | 打开窗口 |
-| `eda.sys_Storage.get/setExtensionUserConfig` | 存储 `pcb_anatomy_focus`（跨菜单聚焦的位号） | 仅存一个位号字符串 |
 | `eda.sys_Dialog.showInformationMessage` | 「解剖当前选中的元件」未选中时的提示 | 弹提示 |
 
-- 无任何 `fetch` / `XMLHttpRequest` / WebSocket / 外部 CDN 引用；界面 iframe 为单文件内联 CSS+JS，无外部脚本与样式。
+- **会写盘的地方只有一处**：你点「导出报告 → 精简/全量」时，插件把 Markdown 维修工单和当前板图 PNG 写到系统「文档」目录（文件名形如 `诊断报告_<板名>_<时间>.md` / `.png`）；若未开启「允许外部交互」权限或写盘失败，则退回系统「另存为」对话框，由你选目录。除此之外不产生、不修改、不删除任何本地文件。
+- **关于「允许外部交互」**：这个开关是嘉立创EDA 对本地文件/网络能力的总闸，本插件只用它来**写本地报告文件**，不存在任何联网请求（无 `fetch`/`XMLHttpRequest`/`WebSocket`/外部 CDN）。不勾选也能正常使用全部只读功能，只是导出时会多弹一次系统保存框。
+- 排查进度与维修笔记只存在插件自己的配置项与浏览器 `localStorage` 里（键 `pcb_anatomy_progress_v2`，按「工程 uuid::板名」隔离，两个工程里的同名 `PCB1` 不会串数据），不写工程文件、不写 EDA 工程目录。
+- 无任何 `fetch` / `XMLHttpRequest` / WebSocket / 外部 CDN 引用；界面 iframe 为单文件内联 CSS+JS，无外部脚本与样式，**全程离线**。
 - 不读取工程之外的本地文件，不上传任何数据到网络。
+- 不改 PCB：所有高亮、编号圆点、选中与缩放都是编辑器视图层的临时状态，关闭面板后自动清除，板子本身与保存结果不受影响。
 - 判断要点是通用工程经验（LDO/MCU/CAN 等常见电路的测量方法），结论请以器件手册与实际测量为准；弹窗「关于」中也作了同样声明。
 
 ## 5. 测试案例
@@ -124,7 +150,7 @@ npm run build     # 生成 build/dist/pcb-anatomy_v1.1.1.eext
 | T9 构建产物钩子 | 构建后的 `iframe/index.html` | 含 `highlightNet` / `getNetLength` / `generateIndicatorMarkers` / `removeIndicatorMarkers` / `buildPowerTree` / 电源树标签 / 已测勾选，且无外链脚本样式 |
 | T10 ESD 阵列误判回归 | `classifyComponent` / `voltageFromPart` | USBLC6-2SC6、SRV05-4、PESD、TPD、NUP、SP05 归保护而非 LDO；AMS1117/MP1584 仍正确；`USBLC6-2SC6` 不再解析出 2V；USB 差分线不产生假电源轨 |
 
-测试命令：`npm test`（当前 14/14 通过）。详见 [docs/复现说明.md](./docs/复现说明.md) 与 [docs/目标验收表.md](./docs/目标验收表.md)。
+测试命令：`npm test`（当前 19/19 通过）。详见 [docs/复现说明.md](./docs/复现说明.md) 与 [docs/目标验收表.md](./docs/目标验收表.md)。
 
 ## 6. 目录结构
 
@@ -141,7 +167,7 @@ eda-pcb-anatomy/
 ├─ tests/                    # node:test 测试与 fixture 演示板
 ├─ docs/                     # 验收表 / 复现说明 / 参赛提交清单 / 演示录屏
 ├─ images/logo.png           # 插件图标
-└─ build/dist/pcb-anatomy_v1.1.1.eext   # 可直接导入的成品（已随仓库提交）
+└─ build/dist/pcb-anatomy_v1.1.4.eext   # 可直接导入的成品
 ```
 
 > 参赛提交清单与评委体验路径见 [docs/参赛提交清单.md](./docs/参赛提交清单.md)。

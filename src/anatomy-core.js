@@ -1298,7 +1298,8 @@
 		var when = opts.generatedAt instanceof Date ? opts.generatedAt : new Date();
 		var progress = opts.progress || {};
 		var imageName = String(opts.imageName || '');
-		var version = String(opts.version || '1.1.1');
+		var version = String(opts.version || '');
+		var brief = opts.mode === 'brief';
 		var a = analyzeBoard(list);
 		var tree = buildPowerTree(list);
 		var diags = [], classes = [], i, j;
@@ -1337,7 +1338,7 @@
 		var L = [];
 		L.push('# PCB 诊断报告 · ' + boardName);
 		L.push('');
-		L.push('> 生成时间：' + fmtDateTime(when) + '　工具：PCB 解剖台 · 元件作用助手 v' + version + '（嘉立创EDA 专业版插件）');
+		L.push('> 生成时间：' + fmtDateTime(when) + '　工具：PCB 解剖台 · 元件作用助手' + (version ? ' v' + version : '') + '（嘉立创EDA 专业版插件）');
 		L.push('');
 		L.push('- 元件：**' + a.total + '** 个　网络：**' + a.netCount + '** 条　类别：**' + a.groups.length + '** 类');
 		L.push('- 排查进度：**已确认 ' + doneTotal + ' / ' + allTotal + '** 步（涉及 ' + touched + ' 个元件）');
@@ -1381,12 +1382,50 @@
 		// 2. 逐元件排查清单
 		L.push('## 2. 逐元件排查清单');
 		L.push('');
+		// 标了「已测异常」的元件先汇总一遍，维修时不用在 100 多个元件里翻
+		var flaggedList = [];
 		for (i = 0; i < order.length; i++) {
-			var idx = order[i];
+			var fIdx = order[i], fD = diags[fIdx], fRec = recOf(fD.designator);
+			if (!fRec || !fRec.flag) continue;
+			flaggedList.push({
+				des: fD.designator,
+				label: (fD.name || fD.partType || '') + '（' + fD.catLabel + '）',
+				done: doneSteps(fD.designator).length,
+				total: fD.checks.length,
+				memo: String(fRec.note || ''),
+			});
+		}
+		if (flaggedList.length) {
+			L.push('> ⚠ **已测异常 ' + flaggedList.length + ' 个**：' + flaggedList.map(function (ff0) {
+				return ff0.des + '（' + ff0.done + '/' + ff0.total + ' 步' + (ff0.memo ? '，' + cutText(ff0.memo, 40) : '') + '）';
+			}).join('；'));
+			L.push('');
+		}
+		// 精简模式把异常元件排在最前，剩下按类别/位号
+		var briefOrder = order;
+		if (brief && flaggedList.length) {
+			briefOrder = [];
+			for (i = 0; i < order.length; i++) {
+				var bRec = recOf(diags[order[i]].designator);
+				if (bRec && bRec.flag) briefOrder.push(order[i]);
+			}
+			for (i = 0; i < order.length; i++) {
+				var bRec2 = recOf(diags[order[i]].designator);
+				if (!(bRec2 && bRec2.flag)) briefOrder.push(order[i]);
+			}
+		}
+		var listed = 0;
+		for (i = 0; i < briefOrder.length; i++) {
+			var idx = briefOrder[i];
 			var d = diags[idx], cls = classes[idx];
 			var doneList = doneSteps(d.designator);
-			var memo = (recOf(d.designator) && recOf(d.designator).note) || '';
-			L.push('### ' + (d.designator || '(无位号)') + ' · ' + (d.name || '无型号') + '（' + d.catLabel + ' · ' + d.partType + '）');
+			var rec = recOf(d.designator);
+			var memo = (rec && rec.note) || '';
+			var flagged = !!(rec && rec.flag);
+			// 精简模式：只写「已确认过 / 有备注 / 标了异常」的元件，其余只在速查表里出现
+			if (brief && !doneList.length && !memo && !flagged) continue;
+			listed++;
+			L.push('### ' + (d.designator || '(无位号)') + ' · ' + (d.name || '无型号') + '（' + d.catLabel + ' · ' + d.partType + '）' + (flagged ? '　⚠ 异常' : ''));
 			L.push('');
 			L.push('- 作用：' + cutText(d.purpose, 160));
 			L.push('- 进度：' + doneList.length + ' / ' + d.checks.length + ' 步已测');
@@ -1399,18 +1438,25 @@
 				}
 			}
 			if (memo) L.push('- 维修备注：' + cutText(memo, 400));
-			if (d.faults && d.faults.length) L.push('- 常见故障：' + d.faults.slice(0, 4).map(function (f0) { return cutText(f0, 60); }).join('；'));
+			if (d.faults && d.faults.length && (flagged || !brief)) L.push('- 常见故障：' + d.faults.slice(0, 4).map(function (f0) { return cutText(f0, 60); }).join('；'));
+			L.push('');
+		}
+		if (brief && !listed) {
+			L.push('（本次为精简导出：还没有勾选任何步骤、也没有备注或异常标记，逐件清单为空；需要全部元件的排查细节请用「导出全部」。）');
 			L.push('');
 		}
 
 		// 3. 全板作用速查
 		L.push('## 3. 全板作用速查');
 		L.push('');
-		L.push('| 位号 | 型号 | 类别 | 作用 |');
-		L.push('|---|---|---|---|');
+		L.push('| 位号 | 型号 | 类别 | 已测 | 作用 |');
+		L.push('|---|---|---|---|---|');
 		for (i = 0; i < order.length; i++) {
 			var d3 = diags[order[i]];
-			L.push('| ' + (d3.designator || '—') + ' | ' + (d3.name || d3.partType || '—') + ' | ' + d3.catLabel + ' | ' + cutText(d3.purpose, 60).replace(/\|/g, '/') + ' |');
+			var rec3 = recOf(d3.designator);
+			var dn3 = doneSteps(d3.designator).length;
+			var mark3 = (rec3 && rec3.flag ? '⚠ ' : '') + (dn3 ? dn3 + '/' + d3.checks.length : '—');
+			L.push('| ' + (d3.designator || '—') + ' | ' + (d3.name || d3.partType || '—') + ' | ' + d3.catLabel + ' | ' + mark3 + ' | ' + cutText(d3.purpose, 60).replace(/\|/g, '/') + ' |');
 		}
 		L.push('');
 
