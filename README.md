@@ -277,8 +277,9 @@ eda-pcb-anatomy/
 
 ## 7. 演示与录屏
 
-- 离线预览：双击 `demo/anatomy-preview.html` 即可在浏览器体验（不依赖 EDA；已含 v1.1.0 的电源树、同网络追踪面板与步骤勾选界面）。
-- 实操录屏：`docs/pcb-anatomy-demo.mp4`（v1.0.0 阶段在嘉立创EDA V4.1.128 中真实操作：打开「未至_主板v0」→ 菜单打开解剖台 → 点选元件 → EDA 画布联动定位；v1.1.0 新增的网络高亮/画布标注/电源树按上文「维修三件套用法」体验）。
+- 离线预览：双击 `demo/anatomy-preview.html` 即可在浏览器体验（不依赖 EDA；已同步到 v1.8.0，含整条网络同色高亮、全窗口可拖动走线信息框、搜索/数据手册/AI 讲解入口）。
+- 演示视频：`docs/pcb-anatomy-demo.mp4`（v1.8.0 功能演示，65 秒，1440×810 / 30fps，带中文字幕与中文旁白；封面 `docs/pcb-anatomy-demo-cover.jpg`）。内容：点选 U1 识别 STM32F103C8T6 → 悬停走线加粗发光 → 单击走线整条网络同色提亮（顶层红 / 底层蓝，其余变淡）→ 信息框拖到右侧详情栏、底部、左栏 → 点空白取消再点顶层红线（红线红框）→ 搜索 `1117` 切到 U2 AMS1117-3.3 线性稳压器（LDO）并查看作用 / 测量 / 故障判断 / 识别依据 / AI 讲解入口。在线观看：<https://github.com/zhang-6cmd/eda-pcb-anatomy/blob/main/docs/pcb-anatomy-demo.mp4>。
+- 真实 EDA 实机录屏（v1.0.0 阶段）：可在仓库提交历史 `docs/pcb-anatomy-demo.mp4` 旧版本查看（打开「未至_主板v0」→ 菜单打开解剖台 → 点选元件 → EDA 画布联动定位）。
 
 ## 8. 许可证
 
