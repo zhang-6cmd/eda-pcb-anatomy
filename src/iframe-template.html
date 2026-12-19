@@ -171,6 +171,10 @@
 		.lcsc-box .t { color: var(--accent); letter-spacing: 1px; margin-bottom: 4px; }
 		.lcsc-box .nm { color: var(--text); font-weight: 700; word-break: break-word; }
 		.lcsc-box .ds { color: var(--dim); margin-top: 3px; line-height: 1.6; word-break: break-word; }
+		.lcsc-box .libds { color: #cfe8ff; margin-top: 4px; line-height: 1.6; word-break: break-word; border-top: 1px dashed rgba(56,242,255,0.14); padding-top: 4px; }
+		.lcsc-box .libds span { color: var(--accent); }
+		.lcsc-box .lib-tag { display: inline-block; margin-left: 6px; padding: 0 5px; border: 1px solid rgba(56,242,255,0.4); border-radius: 8px; font-size: 10px; color: var(--accent); }
+		.lcsc-box .lcsc-actions { margin-top: 6px; display: flex; gap: 6px; flex-wrap: wrap; }
 		.modal-mask { position: fixed; inset: 0; z-index: 200; background: rgba(2, 6, 14, 0.72); display: none; align-items: center; justify-content: center; padding: 18px; }
 		.modal-mask.show { display: flex; }
 		.modal { width: min(560px, 96vw); max-height: 92vh; overflow: auto; border: 1px solid var(--line2); border-radius: 8px; background: #071426; box-shadow: 0 18px 48px rgba(0, 0, 0, 0.7); padding: 14px 16px; }
@@ -432,6 +436,10 @@
 			// 自定义元件资料（按型号，本机保存）
 			customParts: {},
 			editCompId: '',
+			// 立创元件库在线补全
+			rawList: null,
+			libLoading: false,
+			libLoaded: 0,
 		};
 
 		// ---------------- 小工具 ----------------
@@ -728,6 +736,142 @@
 			if (state.tab === 'power') renderPowerTree();
 		}
 
+		// ---------------- 立创元件库在线补全（EDA 内置 lib_Device：按立创 C 编号直读型号 / 描述） ----------------
+		// 用途：元件自带的立创属性往往只是「LCSC Part Name」或参数键值，缺功能说明；
+		// 打开解剖台时用 EDA 自带的 lib_Device.getByLcscIds 批量查询本板所有立创编号，
+		// 拿到立创元件库里的型号名与完整描述（如 FE2.1 的「USB 2.0 高速7端口集线器」），
+		// 一方面补进识别关键词兜底，另一方面显示在「立创元件库信息」卡片里；查询结果缓存在本机，离线/下次打开秒开。
+		var LS_KEY_LIBCACHE = 'pcb_anatomy_lcsc_lib_v1';
+		var libCache = null;
+		function loadLibCache() {
+			if (libCache) return libCache;
+			libCache = {};
+			try {
+				var raw = window.localStorage.getItem(LS_KEY_LIBCACHE);
+				if (raw) {
+					var o = JSON.parse(raw);
+					if (o && typeof o === 'object') {
+						var now = Date.now();
+						for (var k in o) {
+							if (!Object.prototype.hasOwnProperty.call(o, k)) continue;
+							var e = o[k];
+							if (!e || typeof e !== 'object') continue;
+							if (e.ts && now - e.ts > 30 * 24 * 3600 * 1000) continue;
+							libCache[k] = e;
+						}
+					}
+				}
+			} catch (e) { libCache = {}; }
+			return libCache;
+		}
+		function saveLibCache() {
+			if (!libCache) return;
+			try {
+				var keys = Object.keys(libCache);
+				if (keys.length > 400) {
+					keys.sort(function (a, b) { return (libCache[a].ts || 0) - (libCache[b].ts || 0); });
+					for (var i = 0; i < keys.length - 400; i++) delete libCache[keys[i]];
+				}
+				window.localStorage.setItem(LS_KEY_LIBCACHE, JSON.stringify(libCache));
+			} catch (e) {}
+		}
+		function lcscLibOf(comp) {
+			var id = String((comp && comp.supplierId) || '').trim().toUpperCase();
+			if (!/^C\d+$/.test(id)) return null;
+			var cache = loadLibCache();
+			var e = cache[id];
+			if (!e || e.miss) return null;
+			if (!e.name && !e.description) return null;
+			return e;
+		}
+		function normalizeLibItem(x, fallbackId) {
+			var op = (x && x.otherProperty) || {};
+			var id = String(op['Supplier Part'] || fallbackId || '').trim().toUpperCase();
+			return {
+				supplierId: id,
+				name: String((x && x.name) || '').trim(),
+				description: String((x && x.description) || '').trim(),
+				manufacturer: String(op['Manufacturer'] || '').trim(),
+				manufacturerId: String(op['Manufacturer Part'] || '').trim(),
+				ts: Date.now(),
+			};
+		}
+		async function fetchLcscLibBatch(ids) {
+			var out = {};
+			if (!state.edaOk || !window.eda || !eda.lib_Device || typeof eda.lib_Device.getByLcscIds !== 'function') return out;
+			var BATCH = 50;
+			for (var off = 0; off < ids.length; off += BATCH) {
+				var chunk = ids.slice(off, off + BATCH);
+				var res = null;
+				try { res = await eda.lib_Device.getByLcscIds(chunk); } catch (e) { res = null; }
+				var arr = Array.isArray(res) ? res : (res ? [res] : []);
+				for (var i = 0; i < arr.length; i++) {
+					if (!arr[i]) continue;
+					var it = normalizeLibItem(arr[i], chunk.length === 1 ? chunk[0] : '');
+					if (it.supplierId) out[it.supplierId] = it;
+				}
+			}
+			return out;
+		}
+		async function enrichBoardFromLcscLib(rawList, boardKey, force) {
+			if (!rawList || !rawList.length || state.libLoading) return;
+			if (!state.edaOk || !window.eda || !eda.lib_Device || typeof eda.lib_Device.getByLcscIds !== 'function') return;
+			var cache = loadLibCache();
+			var ids = [], seen = {};
+			for (var i = 0; i < rawList.length; i++) {
+				var sid = String((rawList[i] && rawList[i].supplierId) || '').trim().toUpperCase();
+				if (!/^C\d+$/.test(sid) || seen[sid]) continue;
+				seen[sid] = 1;
+				if (!force && cache[sid]) continue;
+				ids.push(sid);
+			}
+			if (!ids.length) return;
+			state.libLoading = true;
+			try {
+				setStatus('… 读取立创元件库', 'warn', '按立创编号查询 ' + ids.length + ' 个元件的立创库型号与描述（EDA 内置接口）');
+				var got = await fetchLcscLibBatch(ids);
+				var hit = 0;
+				for (var j = 0; j < ids.length; j++) {
+					var id = ids[j];
+					if (got[id]) { cache[id] = got[id]; hit++; }
+					else cache[id] = { supplierId: id, miss: true, ts: Date.now() };
+				}
+				saveLibCache();
+				if (state.boardKey !== boardKey) return; // 已切板，丢弃本次结果
+				for (var m = 0; m < rawList.length; m++) {
+					var c0 = rawList[m];
+					if (!c0) continue;
+					var s0 = String(c0.supplierId || '').trim().toUpperCase();
+					var e0 = s0 && cache[s0];
+					if (e0 && !e0.miss && (e0.name || e0.description)) {
+						c0.lcscLib = e0;
+						if (!c0.name && e0.name) c0.name = e0.name;
+					}
+				}
+				state.comps = rawList.map(prepare);
+				state.byId = {}; state.byDesignator = {};
+				for (var n = 0; n < state.comps.length; n++) {
+					var cc = state.comps[n];
+					state.byId[cc.id] = cc;
+					if (cc.designator) state.byDesignator[cc.designator] = cc;
+				}
+				state.statsFor = null;
+				state.libLoaded = hit;
+				renderStats(); renderLegend(); renderList(); renderDetail(); draw();
+				if (state.tab === 'power') renderPowerTree();
+				setStatus('● 已读取立创元件库', 'ok', '立创库命中 ' + hit + ' / ' + ids.length + ' 个编号，已用于识别与资料展示');
+			} catch (e) {
+				setStatus('● 立创元件库读取失败', 'warn', '已回退到元件自带属性与内置规则');
+			} finally {
+				state.libLoading = false;
+			}
+		}
+		function refreshBoardLcscLib() {
+			if (!state.rawList) return;
+			if (state.libLoading) return;
+			enrichBoardFromLcscLib(state.rawList, state.boardKey, true);
+		}
+
 		// 整板导出用的进度快照：{ 位号: {steps, note} }
 		function progressSnapshot() {
 			var b = boardRec(false);
@@ -776,6 +920,7 @@
 			c.designator = c.designator ? String(c.designator) : '';
 			c.name = c.name ? String(c.name) : '';
 			c.pins = Array.isArray(c.pins) ? c.pins : [];
+			if (!c.lcscLib) { var _lib = lcscLibOf(c); if (_lib) c.lcscLib = _lib; }
 			c.cls = core.classifyComponent(c);
 			c.diag = core.buildDiagnosis(c);
 
@@ -846,6 +991,8 @@
 			if (!state.store || boardChanged) await loadStore();
 			await loadCustomParts();
 			adoptLegacyBoard();
+			state.rawList = rawList || [];
+			state.libLoaded = 0;
 			state.comps = (rawList || []).map(prepare);
 			state.byId = {}; state.byDesignator = {};
 			var minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
@@ -877,6 +1024,8 @@
 				state.lastEdaSel = lc.primitiveId;
 				select(lc.id);
 			}
+			// 用 EDA 内置的立创元件库按 C 编号补全型号/描述（异步，不阻塞首屏；失败自动回退）
+			try { enrichBoardFromLcscLib(state.rawList, state.boardKey, false); } catch (e) {}
 		}
 
 		// analyzeBoard 结果按「同一份 comps 数组」缓存：统计/图例/画布共用一次计算
@@ -1037,13 +1186,19 @@
 			var tips = '';
 			for (var t = 0; t < d.tips.length; t++) tips += '<div>· ' + esc(d.tips[t]) + '</div>';
 
-			// 立创元件库信息（元件自带的立创属性：名称 / 描述 / 编号）
+			// 立创元件库信息（元件自带的立创属性 + EDA 内置 lib_Device 按 C 编号读取的立创库型号/描述）
 			var lcscHtml = '';
-			if (d.lcscName || d.lcscDescription || d.lcscUrl) {
-				lcscHtml = '<div class="lcsc-box"><div class="t">立创元件库信息' + (d.supplierId ? ' · ' + esc(d.supplierId) : '') + '</div>' +
+			if (d.lcscName || d.lcscDescription || d.lcscUrl || d.lcscLibDescription || d.lcscLibName) {
+				var canRefresh = !!(state.edaOk && state.rawList && state.rawList.length);
+				var lcscBtns = '';
+				if (d.lcscUrl) lcscBtns += '<button class="mini" data-action="openLcsc" title="' + esc(d.lcscUrl) + '">复制立创商城链接</button>';
+				if (canRefresh) lcscBtns += '<button class="mini" data-action="refreshLcsc" title="重新从 EDA 内置的立创元件库读取本板元件的型号与描述">↻ 重新读取立创库</button>';
+				lcscHtml = '<div class="lcsc-box"><div class="t">立创元件库信息' + (d.supplierId ? ' · ' + esc(d.supplierId) : '') +
+					(d.lcscLib ? '<span class="lib-tag" title="已通过 EDA 内置接口按立创编号读取立创元件库的型号与描述，用于识别与展示">立创库直读</span>' : '') + '</div>' +
 					(d.lcscName ? '<div class="nm">' + esc(d.lcscName) + '</div>' : '') +
 					(d.lcscDescription ? '<div class="ds">' + esc(d.lcscDescription) + '</div>' : '') +
-					(d.lcscUrl ? '<div style="margin-top:6px"><button class="mini" data-action="openLcsc" title="' + esc(d.lcscUrl) + '">复制立创商城链接</button></div>' : '') +
+					(d.lcscLibDescription ? '<div class="libds"><span>立创库数据：</span>' + esc(d.lcscLibDescription) + '</div>' : '') +
+					(lcscBtns ? '<div class="lcsc-actions">' + lcscBtns + '</div>' : '') +
 				'</div>';
 			}
 
@@ -1077,7 +1232,7 @@
 				'<div class="sec"><div class="sec-title">常见故障</div><ul class="faults">' + faults + '</ul></div>' +
 				'<div class="sec"><div class="sec-title">引脚与网络</div>' + pinsHtml + '</div>' +
 				'<div class="tips">' + tips + '</div>' +
-				'<div class="disclaimer">※ 以上为内置规则库 + 立创元件库属性的通用工程经验（按位号前缀 + 型号关键词匹配）；立创库查不到或判不准的型号，可点「＋ 补充 / 修正资料」按型号添加，自定义资料优先生效。具体参数与极限值以器件手册和实测为准。</div>';
+				'<div class="disclaimer">※ 以上为内置规则库 + 立创元件库属性/立创库在线数据（按立创编号读取型号与描述）的通用工程经验（按位号前缀 + 型号关键词匹配）；立创库查不到或判不准的型号，可点「＋ 补充 / 修正资料」按型号添加，自定义资料优先生效。具体参数与极限值以器件手册和实测为准。</div>';
 			if (state.activeNet) fillNetLength();
 		}
 
@@ -1850,6 +2005,7 @@
 			if (!c) return;
 			if (act === 'editPart') { openPartModal(c); return; }
 			if (act === 'openLcsc') { copyLcscUrl(c); return; }
+			if (act === 'refreshLcsc') { refreshBoardLcscLib(); return; }
 			if (act === 'locate') locate(c);
 			if (act === 'flag') {
 				var nowOn = toggleFlag(c);

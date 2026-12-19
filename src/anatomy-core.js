@@ -875,10 +875,11 @@
 			.join(' ');
 	}
 
-	// 描述性文本（立创名称 / 描述 / 类型 + 型号名）：仅在常规规则都没命中、且位号是芯片类（U/IC/无位号）时做兜底功能识别
+	// 描述性文本（立创名称 / 描述 / 类型 + 型号名 + 立创元件库在线数据）：仅在常规规则都没命中、且位号是芯片类（U/IC/无位号）时做兜底功能识别
 	function descHayOf(c) {
 		c = c || {};
-		return [propField(c.props, 'LCSC Part Name'), propField(c.props, 'Description'), propField(c.props, 'Type'), c.name, c.value]
+		var lib = c.lcscLib || {};
+		return [propField(c.props, 'LCSC Part Name'), propField(c.props, 'Description'), propField(c.props, 'Type'), c.name, c.value, lib.name, lib.description]
 			.map(upper)
 			.join(' ');
 	}
@@ -913,10 +914,10 @@
 	// 只返回内置规则 id，具体文案复用 PART_RULES；顺序：先具体功能，后泛称
 	var KEYWORD_RULES = [
 		{ re: /集线器|USB\s*HUB|HUB\s*(控制|芯片)/i, id: 'usb-hub' },
-		{ re: /读卡器|SD\/TF.*(控制|芯片)|存储卡.*(控制|芯片)/i, id: 'card-reader' },
-		{ re: /快充.*(受电|诱骗|协议)|受电(芯片|控制)|诱骗(芯片|协议)|PD\s*协议/i, id: 'usb-pd-sink' },
-		{ re: /负载开关|限流开关|配电开关|电源分配开关|USB\s*电源开关/i, id: 'load-switch' },
-		{ re: /电流.*(监测|监控|检测)|功率监控|功率计|电量计|库仑计/, id: 'power-monitor' },
+		{ re: /读卡器|SD\/TF.*(控制|芯片)|存储卡.*(控制|芯片)|USB\s*转\s*(SD|TF|MMC)/i, id: 'card-reader' },
+		{ re: /快充.*(受电|诱骗|协议|IC|芯片)|受电(芯片|控制)|诱骗(芯片|协议)|PD\s*协议|USB\s*PD|PD\s*[23]\.\d/i, id: 'usb-pd-sink' },
+		{ re: /负载开关|限流开关|配电开关|电源分配开关|USB\s*电源开关|高侧开关|低侧开关|高边开关|低边开关/i, id: 'load-switch' },
+		{ re: /电流.*(监测|监控|检测|采样|分流|放大)|功率监控|功率计|电量计|库仑计/, id: 'power-monitor' },
 		{ re: /USB.*(转|to).*(串口|UART|TTL)|串口.*(桥接|转换)/i, id: 'usb-uart' },
 		{ re: /RS-?232/i, id: 'rs232' },
 		{ re: /RS-?485/i, id: 'rs485' },
@@ -932,7 +933,7 @@
 		{ re: /音频(功放|放大|驱动)|功率放大/, id: 'audio-amp' },
 		{ re: /USB.*(切换|复用)|信号切换|模拟开关/i, id: 'usb-mux' },
 		{ re: /微控制器|单片机|MCU|Cortex-?M\d|RISC-?V.*(处理器|内核)|处理器/i, id: 'mcu' },
-		{ re: /运算放大器|运放|比较器/, id: 'opamp' },
+		{ re: /运算放大器|运放|比较器|仪表放大器|差分放大/, id: 'opamp' },
 		{ re: /逻辑(门|IC|芯片)|缓冲器|反相器|电平转换|电平移位|施密特/i, id: 'logic' },
 		{ re: /电机驱动|步进驱动|达林顿|驱动阵列/, id: 'driver' },
 		{ re: /模数转换|ADC|传感器|温湿度|加速度计|陀螺仪|霍尔|气压/i, id: 'adc-sensor' },
@@ -1152,20 +1153,29 @@
 		// 立创元件库信息：立创名称 / 描述用于界面展示（部分原理图只保留了立创编号或固定属性模板，没有直接给出能理解功能的型号说明）
 		var lcscName = propField(comp.props, 'LCSC Part Name');
 		var lcscDesc = propField(comp.props, 'Description');
-		var sup = String(comp.supplierId || '').trim();
+		// 立创元件库在线补全（面板通过 EDA 的 lib_Device.getByLcscIds 按立创 C 编号读取，缓存在本机）
+		var lib = (comp.lcscLib && typeof comp.lcscLib === 'object') ? comp.lcscLib : null;
+		var libName = lib && lib.name ? String(lib.name).trim() : '';
+		var libDesc = lib && lib.description ? String(lib.description).trim() : '';
+		var sup = String(comp.supplierId || (lib && lib.supplierId) || '').trim();
+		if (!lcscName && libName) lcscName = libName;
+		if (libDesc && lcscDesc === libDesc) lcscDesc = '';
 		var lcscUrl = /^C\d+$/i.test(sup) ? ('https://www.lcsc.com/product-detail/' + sup.toUpperCase() + '.html') : '';
 
 		return {
 			id: comp.id || '',
 			primitiveId: comp.primitiveId || comp.id || '',
 			designator: comp.designator || '(无位号)',
-			name: comp.name || comp.value || '',
+			name: comp.name || comp.value || libName || '',
 			footprint: comp.footprint || '',
-			manufacturer: comp.manufacturer || '',
-			manufacturerId: comp.manufacturerId || '',
-			supplierId: comp.supplierId || '',
+			manufacturer: comp.manufacturer || (lib && lib.manufacturer) || '',
+			manufacturerId: comp.manufacturerId || (lib && lib.manufacturerId) || '',
+			supplierId: sup,
 			lcscName: lcscName,
 			lcscDescription: lcscDesc,
+			lcscLib: !!(libName || libDesc),
+			lcscLibName: libName,
+			lcscLibDescription: libDesc,
 			lcscUrl: lcscUrl,
 			custom: !!rule.custom,
 			layer: comp.layer,

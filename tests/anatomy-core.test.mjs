@@ -721,3 +721,44 @@ test('T23 v1.1.8：换板子也准——芯片位号保护、描述关键词兜�
 	assert.equal(core.classifyComponent({ designator: 'C1', name: 'CGA0603X5R106K100JT' }).ruleId, 'capacitor');
 	assert.equal(core.classifyComponent({ designator: 'R6', name: 'JER1206F1R020' }).ruleId, 'resistor');
 });
+test('T24 v1.1.9：立创元件库在线数据（lcscLib）参与识别与展示', () => {
+	// 1) 未知型号芯片：靠立创元件库 description 兜底识别
+	const cases = [
+		[{ designator: 'U99', name: 'ABC-UNKNOWN', lcscLib: { name: 'ABC-UNKNOWN', description: 'FE2.1 是一个高度集成、高性能、低功耗且低成本的解决方案，适用于USB 2.0高速7端口集线器。' } }, 'usb-hub', 'interface'],
+		[{ designator: 'U98', name: 'XYZ-1', lcscLib: { description: '类型:高侧开关;通道数:1;最大连续电流:2A' } }, 'load-switch', 'power'],
+		[{ designator: 'U97', name: 'XYZ-2', lcscLib: { description: 'CH224Q/CH224A 为支持USB PD3.2 的USB PD 快充协议受电芯片，最高支持PD3.2 EPR 140W 功率' } }, 'usb-pd-sink', 'power'],
+		[{ designator: 'U96', name: 'XYZ-3', lcscLib: { description: '应用功能:USB转SD;USB协议版本:USB 2.0;数据速率:480Mbps' } }, 'card-reader', 'interface'],
+		[{ designator: 'U95', name: 'XYZ-4', lcscLib: { description: '3.3V 低压差线性稳压器，最大输出 500mA' } }, 'ldo', 'power'],
+	];
+	for (const [comp, ruleId, catId] of cases) {
+		const c = core.classifyComponent(comp);
+		assert.equal(c.ruleId, ruleId, `${comp.designator} 应判为 ${ruleId}，实际 ${c.ruleId}`);
+		assert.equal(c.catId, catId, `${comp.designator} 类别应为 ${catId}`);
+	}
+	// 2) 非芯片位号不会被立创库描述劫持
+	assert.equal(core.classifyComponent({ designator: 'R1', name: 'TEST', lcscLib: { description: '类型:高侧开关' } }).ruleId, 'resistor');
+	assert.equal(core.classifyComponent({ designator: 'C1', name: 'TEST', lcscLib: { description: 'USB 2.0 高速7端口集线器' } }).ruleId, 'capacitor');
+	// 3) 诊断结果带上立创库型号/描述/来源标记；没有 lcscLib 时保持原样
+	const d = core.buildDiagnosis({
+		id: 'x',
+		designator: 'U2',
+		name: 'FE2.1-CQFP48A',
+		supplierId: 'C39693',
+		props: { 'LCSC Part Name': 'FE2.1 USB 2.0 高速7端口集线器控制器', 'Description': '应用功能:-;USB协议版本:USB 2.0;' },
+		lcscLib: { supplierId: 'C39693', name: 'FE2.1-CQFP48A', description: 'FE2.1 是一个高度集成、高性能、低功耗且低成本的解决方案，适用于USB 2.0高速7端口集线器。', manufacturer: 'TERMINUS(汤铭科技)', manufacturerId: 'FE2.1-CQFP48A' },
+	});
+	assert.equal(d.lcscLib, true);
+	assert.equal(d.lcscLibName, 'FE2.1-CQFP48A');
+	assert.ok(/USB 2.0高速7端口集线器/.test(d.lcscLibDescription));
+	assert.ok(/C39693\.html$/.test(d.lcscUrl));
+	assert.equal(d.partType, 'USB Hub 集线器控制器');
+	const d2 = core.buildDiagnosis({ id: 'y', designator: 'R1', name: '10K', props: { Description: '10kΩ' } });
+	assert.equal(d2.lcscLib, false);
+	assert.equal(d2.lcscLibDescription, '');
+	assert.equal(d2.lcscDescription, '10kΩ');
+	// 4) 模板已接入 EDA 内置立创库接口与缓存/刷新入口
+	const tpl = fs.readFileSync(new URL('../src/iframe-template.html', import.meta.url), 'utf8');
+	for (const kw of ['lib_Device.getByLcscIds', 'pcb_anatomy_lcsc_lib_v1', '立创库直读', 'refreshLcsc', 'lcscLibDescription', 'enrichBoardFromLcscLib']) {
+		assert.ok(tpl.includes(kw), `模板应包含 ${kw}`);
+	}
+});
