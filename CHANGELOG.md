@@ -1,3 +1,13 @@
+## 1.17.1（2026-12-19）
+
+修复 **嘉立创EDA v4（如 V4.1.128）下在 3D 预览页点「打开 PCB 解剖台」没反应** 的问题：
+
+- **原因**：EDA v4 改写了 `eda.sys_IFrame` 内部调用约定——`openIFrame` / `showIFrame` / `closeIFrame` 从 v3 的位置参数改为单对象参数（`openIFrame({ id, htmlFileName, width, height, extensionUuid, props })`）。旧代码按 v3 传位置参数时，v4 内部取不到参数直接返回 `false`；旧 `openPanel()` 又没有检查返回值，所以只弹“正在打开 PCB 解剖台…”然后没有任何反应、也没有报错。
+- **修复**：`showExistingPanel()` / `openNewPanel()` 同时兼容 v3（位置参数）与 v4（对象参数，并显式传 `extensionUuid`），先试 v3 再试 v4；`openNewPanel()` 返回失败原因，`openPanel()` 检查结果并在打开失败时弹出错误提示，不再静默失败；`extension.json` 的 `engines.eda` 放宽为 `>=3.2.0`。
+- **顺带兼容**：Toast 优先 `sys_ToastMessage`，不可用时回退 v4 的 `sys_Message.showToastMessage`；Dialog 优先 `sys_Dialog`，不可用时回退 `sys_MessageBox`，最后 `alert` 兜底。
+- **测试**：新增 T40 断言 IFrame 双兼容入口与失败提示；`npm test` 40/40、`npx eslint` 0、`npx tsc --noEmit` 0。
+- 构建产物 `build/dist/pcb-anatomy_v1.17.1.eext`。
+
 ## 1.17.0（2026-12-19）
 
 在嘉立创 **3D 预览页**时，立体视角不再使用内置简化模型，而是**直接搬入嘉立创官方 3D 渲染画面**：

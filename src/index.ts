@@ -11,19 +11,54 @@ const IFRAME_ID = 'pcb-anatomy-panel';
 const IFRAME_PATH = '/iframe/index.html';
 const FOCUS_KEY = 'pcb_anatomy_focus';
 const POPOUT_KEY = 'pcb_anatomy_popout';
+const PANEL_W = 1320;
+const PANEL_H = 840;
+
+function errText(err: unknown): string {
+	return err instanceof Error ? err.message : String(err);
+}
 
 function toast(msg: string, type: 'info' | 'warn' | 'error' | 'success' = 'info'): void {
 	try {
-		const tm = eda.sys_ToastMessage as unknown as { showToastMessage?: (text: string, ty?: string) => void; showMessage?: (text: string) => void };
-		if (tm && typeof tm.showToastMessage === 'function') {
-			tm.showToastMessage(msg, type);
+		const e = eda as unknown as {
+			sys_ToastMessage?: { showToastMessage?: (text: string, ty?: string) => void; showMessage?: (text: string) => void };
+			sys_Message?: { showToastMessage?: (text: string, ty?: string, timer?: number) => void };
+		};
+		if (e.sys_ToastMessage && typeof e.sys_ToastMessage.showToastMessage === 'function') {
+			e.sys_ToastMessage.showToastMessage(msg, type);
 		}
-		else if (tm && typeof tm.showMessage === 'function') {
-			tm.showMessage(msg);
+		else if (e.sys_Message && typeof e.sys_Message.showToastMessage === 'function') {
+			e.sys_Message.showToastMessage(msg, type, 2);
+		}
+		else if (e.sys_ToastMessage && typeof e.sys_ToastMessage.showMessage === 'function') {
+			e.sys_ToastMessage.showMessage(msg);
 		}
 	}
 	catch {
 		// 提示不可用时静默
+	}
+}
+
+function showError(content: string, title: string): void {
+	try {
+		const e = eda as unknown as {
+			sys_Dialog?: { showInformationMessage?: (c: string, t?: string) => void };
+			sys_MessageBox?: { showInformationMessage?: (c: string, t?: string) => void };
+		};
+		if (e.sys_Dialog && typeof e.sys_Dialog.showInformationMessage === 'function') {
+			e.sys_Dialog.showInformationMessage(content, title);
+		}
+		else if (e.sys_MessageBox && typeof e.sys_MessageBox.showInformationMessage === 'function') {
+			e.sys_MessageBox.showInformationMessage(content, title);
+		}
+		// 极端兜底：提示接口也不可用时用 alert
+		else if (typeof alert === 'function') {
+			// eslint-disable-next-line no-alert
+			alert(`${title}\n\n${content}`);
+		}
+	}
+	catch {
+		// 忽略
 	}
 }
 
@@ -39,27 +74,80 @@ export function activate(): void {
 	}
 }
 
+/** 显示已经存在（可能之前被隐藏）的解剖台面板；兼容 EDA v3（位置参数）与 v4（对象参数）两种调用方式 */
+async function showExistingPanel(): Promise<boolean> {
+	const api = eda.sys_IFrame as unknown as { showIFrame?: (...args: unknown[]) => Promise<boolean> };
+	if (!api || typeof api.showIFrame !== 'function')
+		return false;
+	try {
+		const r = await api.showIFrame(IFRAME_ID);
+		if (r)
+			return true;
+	}
+	catch {
+		// 继续尝试 v4 对象参数
+	}
+	try {
+		const r = await api.showIFrame({ id: IFRAME_ID });
+		if (r)
+			return true;
+	}
+	catch {
+		// 忽略
+	}
+	return false;
+}
+
+/** 打开全新解剖台面板；兼容 EDA v3（位置参数）与 v4（单对象参数，需显式带 extensionUuid） */
+async function openNewPanel(): Promise<{ ok: boolean; err: string }> {
+	const api = eda.sys_IFrame as unknown as { openIFrame?: (...args: unknown[]) => Promise<boolean> | boolean };
+	if (!api || typeof api.openIFrame !== 'function')
+		return { ok: false, err: 'eda.sys_IFrame.openIFrame 不可用' };
+	const props = { maximizeButton: true, minimizeButton: true };
+	let lastErr = '';
+	try {
+		const r = await api.openIFrame(IFRAME_PATH, PANEL_W, PANEL_H, IFRAME_ID, props);
+		if (r)
+			return { ok: true, err: '' };
+	}
+	catch (err) {
+		lastErr = errText(err);
+	}
+	try {
+		const r = await api.openIFrame({
+			id: IFRAME_ID,
+			htmlFileName: IFRAME_PATH,
+			width: PANEL_W,
+			height: PANEL_H,
+			extensionUuid: extensionConfig.uuid,
+			props,
+		});
+		if (r)
+			return { ok: true, err: '' };
+	}
+	catch (err) {
+		if (!lastErr)
+			lastErr = errText(err);
+	}
+	return { ok: false, err: lastErr || 'openIFrame 返回 false' };
+}
+
 async function openPanel(): Promise<void> {
 	try {
 		// 面板可能只是被「独立窗口」隐藏了（iframe 仍存活以保持 EDA 接口通道），优先重新显示而不是重复创建
-		if (eda.sys_IFrame && typeof eda.sys_IFrame.showIFrame === 'function') {
-			try {
-				const shown = await eda.sys_IFrame.showIFrame(IFRAME_ID);
-				if (shown)
-					return;
-			}
-			catch {
-				// 忽略：继续走新开面板
-			}
+		if (await showExistingPanel())
+			return;
+		const res = await openNewPanel();
+		if (!res.ok) {
+			showError(
+				`打开 PCB 解剖台失败：${res.err}\n请确认当前处于 PCB 编辑页面、原理图图页或 3D PCB 预览页面，且扩展已正确安装。`,
+				'PCB 解剖台',
+			);
 		}
-		await eda.sys_IFrame.openIFrame(IFRAME_PATH, 1320, 840, IFRAME_ID, {
-			maximizeButton: true,
-			minimizeButton: true,
-		});
 	}
 	catch (err) {
-		eda.sys_Dialog.showInformationMessage(
-			`打开 PCB 解剖台失败：${err instanceof Error ? err.message : String(err)}\n请确认当前处于 PCB 编辑页面、原理图图页或 3D PCB 预览页面，且扩展已正确安装。`,
+		showError(
+			`打开 PCB 解剖台失败：${errText(err)}\n请确认当前处于 PCB 编辑页面、原理图图页或 3D PCB 预览页面，且扩展已正确安装。`,
 			'PCB 解剖台',
 		);
 	}
@@ -134,7 +222,7 @@ export async function inspectSelected(): Promise<void> {
 	}
 
 	if (!designator) {
-		eda.sys_Dialog.showInformationMessage(
+		showError(
 			'请先在 PCB 画布或原理图画布中选中一个元件，再执行「解剖当前选中的元件」。\n也可以直接打开「PCB 解剖台」，在解剖台界面里点选任意元件。',
 			'PCB 解剖台',
 		);
@@ -152,10 +240,11 @@ export async function inspectSelected(): Promise<void> {
 
 /** 菜单：关于 */
 export function about(): void {
-	eda.sys_Dialog.showInformationMessage(
+	showError(
 		`PCB 解剖台 · 元件作用助手 v${extensionConfig.version}\n\n`
 		+ '在 PCB 编辑器、原理图图页与 3D PCB 预览页中图形化查看元件分布；点选元件即高亮定位并显示（3D 预览页为只读查看，定位时自动切到 PCB 编辑页；原理图页按网表把同网络相连的元件用直线连接）：\n'
 		+ '· 面板右上角「⧉ 独立窗口」可弹出为独立窗口（脱离嘉立创EDA 窗口，可拖到其他屏幕，仍实时联动）\n'
+		+ '· 在嘉立创 3D 预览页点「立体视角」会直接搬入官方 3D 渲染画面\n'
 		+ '· 打开入口：顶部「高级(A) → 扩展 → 解剖台」或顶部栏右侧「∨」更多菜单，也可按快捷键 Alt+Shift+A\n'
 		+ '· 它在电路里的作用\n'
 		+ '· 辅助判断：断电/上电怎么测、正常值范围\n'
