@@ -819,3 +819,34 @@ test('T25 v1.2.0：识别依据 / 网络线索推理 / 数据手册链接 / 搜�
 		assert.ok(tpl.includes(kw), `模板应包含 ${kw}`);
 	}
 });
+
+test('T26 v1.3.0：AI 服务商预设（别人只需选服务商 + 粘贴 API Key 即可实时讲解）', () => {
+	const tpl = fs.readFileSync(new URL('../src/iframe-template.html', import.meta.url), 'utf8');
+	// 1) 内置 8 个服务商预设与各自接口地址
+	const must = [
+		['id: \'ollama\'', 'Ollama 本机'],
+		['id: \'deepseek\'', 'https://api.deepseek.com/v1'],
+		['id: \'dashscope\'', 'https://dashscope.aliyuncs.com/compatible-mode/v1'],
+		['id: \'moonshot\'', 'https://api.moonshot.cn/v1'],
+		['id: \'zhipu\'', 'https://open.bigmodel.cn/api/paas/v4'],
+		['id: \'siliconflow\'', 'https://api.siliconflow.cn/v1'],
+		['id: \'openai\'', 'https://api.openai.com/v1'],
+		['id: \'custom\'', '自定义 OpenAI 兼容'],
+	];
+	for (const [a, b] of must) {
+		assert.ok(tpl.includes(a), `AI_PROVIDERS 应包含 ${a}`);
+		assert.ok(tpl.includes(b), `应包含服务商配置 ${b}`);
+	}
+	// 2) 弹窗与交互入口：服务商下拉、Key 获取提示、模型 datalist、检测/保存
+	for (const kw of ['id="aiProvider"', 'id="aiKeyLabel"', 'id="aiModelList"', 'applyAiProviderToModal', 'refreshAiModelList', '检测连接 / 列出模型', 'API Key 只存在本机']) {
+		assert.ok(tpl.includes(kw), `模板应包含 ${kw}`);
+	}
+	// 3) 兼容层：v1 旧配置自动推断服务商、按服务商存 Key、友好错误提示、最小请求探测、复制回答
+	for (const kw of ['inferProviderId', 'cfg.keys', 'friendlyHttpError', 'API Key 无效、填错或已过期', 'chatCompletionsUrl', 'modelsUrl', 'max_tokens: 1', 'aiCopyAns', '复制回答', '实时讲解', '还没有填写 ']) {
+		assert.ok(tpl.includes(kw), `模板应包含 ${kw}`);
+	}
+	// 4) 文档与版本
+	const ext = JSON.parse(fs.readFileSync(new URL('../extension.json', import.meta.url), 'utf8'));
+	assert.equal(ext.version, '1.3.0');
+	assert.ok(/API Key/.test(ext.description), '扩展描述应说明填 API Key 即可用 AI');
+});

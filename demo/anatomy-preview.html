@@ -395,28 +395,38 @@
 			</div>
 		</div>
 
-		<!-- AI 设置：本机 Ollama / DeepSeek / 任意 OpenAI 兼容接口（API Key 只存本机） -->
+		<!-- AI 实时讲解设置：内置服务商预设，别人只需选服务商 + 粘贴 API Key 即可连接（Key 只存本机） -->
 		<div class="modal-mask" id="aiModalMask">
 			<div class="modal" id="aiModal">
-				<h3>AI 讲解设置</h3>
-				<div class="sub">解剖台会把当前元件的位号、型号、立创库描述、引脚与网络、诊断要点和数据手册信息一起发给 AI，让它给出针对这块板、这个元件的讲解。未配置 AI 时可用「复制 AI 提示词」把同样内容复制给任意 AI 对话窗口。</div>
+				<h3>AI 实时讲解设置</h3>
+				<div class="sub">选一个服务商 → 粘贴它的 API Key → 检测连接 → 保存。之后在任意元件详情点「✦ AI 实时讲解」，解剖台会把位号、型号、立创库描述、识别依据、网络线索、引脚与网络、数据手册链接与要点、维修笔记一起发给 AI，立即给出针对这个元件的讲解（回答按元件保存）。API Key 只存在本机浏览器存储里，不会上传到别处。</div>
 				<div class="modal-row">
-					<div><label>服务类型</label><select id="aiKind"><option value="ollama">本机 Ollama（自动读取本机模型）</option><option value="openai">OpenAI 兼容接口（含 DeepSeek 等）</option></select></div>
-					<div><label>模型</label><input id="aiModel" type="text" placeholder="例如：qwen3.5:4b / deepseek-chat" /></div>
+					<div><label>AI 服务商（自动填好接口地址与模型）</label><select id="aiProvider">
+						<option value="ollama">Ollama 本机模型（免 Key）</option>
+						<option value="deepseek">DeepSeek 深度求索</option>
+						<option value="dashscope">通义千问（阿里云百炼）</option>
+						<option value="moonshot">Kimi（月之暗面）</option>
+						<option value="zhipu">智谱 GLM（BigModel）</option>
+						<option value="siliconflow">硅基流动 SiliconFlow</option>
+						<option value="openai">OpenAI</option>
+						<option value="custom">自定义 OpenAI 兼容接口（中转 / 自建）</option>
+					</select></div>
+					<div><label>模型（下拉选或手填）</label><input id="aiModel" type="text" list="aiModelList" placeholder="例如：deepseek-chat / qwen-plus / qwen3.5:4b" /><datalist id="aiModelList"></datalist></div>
 				</div>
-				<label>接口地址（Base URL）</label>
-				<input id="aiBase" type="text" placeholder="Ollama: http://127.0.0.1:11434   OpenAI 兼容: https://api.deepseek.com/v1" />
 				<div class="modal-row">
-					<div><label>API Key（Ollama 可留空，只存本机）</label><input id="aiKey" type="password" placeholder="留空即可（本机 Ollama 不需要）" /></div>
+					<div><label id="aiKeyLabel">API Key（只存本机）</label><input id="aiKey" type="password" placeholder="粘贴服务商的 API Key" autocomplete="off" /></div>
 					<div><label>超时（毫秒）</label><input id="aiTimeout" type="number" min="5000" step="1000" placeholder="60000" /></div>
 				</div>
+				<label>接口地址（Base URL，选服务商自动填；中转 / 自建可改）</label>
+				<input id="aiBase" type="text" placeholder="例如：https://api.deepseek.com/v1 或 http://127.0.0.1:11434" />
 				<div class="modal-actions">
 					<button class="btn" data-ai="save">保存设置</button>
 					<button class="btn" data-ai="probe">检测连接 / 列出模型</button>
 					<button class="btn" data-ai="cancel">取消</button>
 				</div>
-				<div class="modal-tip" id="aiCfgTip">提示：连接本机 Ollama 不需要 API Key；使用云端服务请填对应的 Base URL 与 API Key。需要 EDA 扩展开启「允许外部交互」或目标服务允许跨域；请求失败时解剖台仍可离线使用，并可退回「复制 AI 提示词」。</div>
+				<div class="modal-tip" id="aiCfgTip">提示：选好服务商并填 API Key 后点「检测连接」，成功再点「保存设置」；之后在元件详情点「✦ AI 实时讲解」即可。EDA 内首次请求若提示权限不足，请到 扩展管理器 → PCB 解剖台 → 权限设置 开启「允许外部交互」。</div>
 			</div>
+		</div>
 		</div>
 	</div>
 
@@ -2460,7 +2470,7 @@
 	global.AnatomyCore = API;
 })(typeof globalThis !== 'undefined' ? globalThis : this);
 		// 版本号由构建脚本从 extension.json 注入（scripts/build-iframe.mjs），避免手工改漏
-		var ANATOMY_VERSION = '1.2.0';
+		var ANATOMY_VERSION = '1.3.0';
 	</script>
 	<script>
 window.__ANATOMY_DEMO__ = {"boardName":"AX-7 参考板（离线演示 · 模拟数据）","components":[{"id":"c_u1","designator":"U1","name":"STM32F103C8T6","footprint":"LQFP-48_L7.0-W7.0","layer":1,"x":-1800,"y":500,"manufacturer":"ST","manufacturerId":"STM32F103C8T6","supplierId":"C8734","pins":[{"number":"1","net":"VBAT","x":-2000,"y":780},{"number":"8","net":"VDD_3V3","x":-1600,"y":780},{"number":"23","net":"VSS","x":-2000,"y":220},{"number":"32","net":"VDD_3V3","x":-1600,"y":220},{"number":"7","net":"NRST","x":-2200,"y":600},{"number":"5","net":"XTAL_IN","x":-2200,"y":400},{"number":"6","net":"XTAL_OUT","x":-2200,"y":300},{"number":"34","net":"SWDIO","x":-1400,"y":300},{"number":"37","net":"SWCLK","x":-1400,"y":400},{"number":"30","net":"UART1_TX","x":-1400,"y":600}]},{"id":"c_u2","designator":"U2","name":"AMS1117-3.3","footprint":"SOT-223","layer":1,"x":-3950,"y":1800,"manufacturer":"AMS","supplierId":"C6186","pins":[{"number":"1","net":"GND","x":-4030,"y":1720},{"number":"2","net":"VDD_3V3","x":-3950,"y":1680},{"number":"3","net":"VCC_5V","x":-3870,"y":1720},{"number":"4","net":"VDD_3V3","x":-3950,"y":1880}]},{"id":"c_u3","designator":"U3","name":"CH340C","footprint":"SOP-16","layer":1,"x":-3900,"y":-1400,"manufacturer":"WCH","supplierId":"C84681","pins":[{"number":"1","net":"GND","x":-4080,"y":-1520},{"number":"5","net":"USB_DP","x":-4080,"y":-1280},{"number":"6","net":"USB_DM","x":-4080,"y":-1340},{"number":"7","net":"USB_DP","x":-4080,"y":-1400},{"number":"8","net":"USB_DM","x":-4080,"y":-1460},{"number":"2","net":"UART_TX","x":-3720,"y":-1280},{"number":"3","net":"UART_RX","x":-3720,"y":-1340},{"number":"16","net":"VCC_5V","x":-3720,"y":-1520}]},{"id":"c_u4","designator":"U4","name":"TJA1050","footprint":"SO-8","layer":1,"x":2300,"y":1900,"manufacturer":"NXP","supplierId":"C12078","pins":[{"number":"1","net":"CAN_TX","x":2200,"y":2000},{"number":"2","net":"GND","x":2200,"y":1960},{"number":"3","net":"VCC_5V","x":2200,"y":1920},{"number":"4","net":"CAN_RX","x":2200,"y":1800},{"number":"6","net":"CANL","x":2400,"y":1800},{"number":"7","net":"CANH","x":2400,"y":2000},{"number":"8","net":"RS","x":2400,"y":1920}]},{"id":"c_u5","designator":"U5","name":"W25Q64JVSSIQ","footprint":"SOP-8","layer":1,"x":-1500,"y":-1050,"pins":[{"number":"1","net":"SPI_CS","x":-1600,"y":-990},{"number":"2","net":"SPI_MISO","x":-1600,"y":-1030},{"number":"5","net":"SPI_MOSI","x":-1600,"y":-1130},{"number":"6","net":"SPI_CLK","x":-1600,"y":-1170},{"number":"4","net":"GND","x":-1400,"y":-990},{"number":"8","net":"VDD_3V3","x":-1400,"y":-1170}]},{"id":"c_u6","designator":"U6","name":"MP1584EN","footprint":"SOIC-8","layer":1,"x":3100,"y":-1700,"pins":[{"number":"1","net":"VCC_12V","x":2980,"y":-1600},{"number":"2","net":"SW","x":2980,"y":-1660},{"number":"3","net":"GND","x":2980,"y":-1720},{"number":"4","net":"FB","x":2980,"y":-1780},{"number":"5","net":"EN","x":3220,"y":-1780},{"number":"8","net":"BST","x":3220,"y":-1600}]},{"id":"c_u7","designator":"U7","name":"LM358DR","footprint":"SOIC-8","layer":1,"x":-200,"y":2100,"pins":[{"number":"1","net":"OP_OUT1","x":-300,"y":2200},{"number":"2","net":"OP_IN1-","x":-300,"y":2160},{"number":"3","net":"OP_IN1+","x":-300,"y":2120},{"number":"4","net":"GND","x":-300,"y":2020},{"number":"8","net":"VCC_5V","x":-100,"y":2020}]},{"id":"c_u8","designator":"U8","name":"AT24C02","footprint":"SOP-8","layer":1,"x":-1600,"y":1900,"pins":[{"number":"1","net":"EEP_A0","x":-1700,"y":1980},{"number":"5","net":"I2C_SDA","x":-1700,"y":1840},{"number":"6","net":"I2C_SCL","x":-1700,"y":1800},{"number":"4","net":"GND","x":-1500,"y":1980},{"number":"8","net":"VDD_3V3","x":-1500,"y":1800}]},{"id":"c_u9","designator":"U9","name":"NE555","footprint":"SOP-8","layer":1,"x":900,"y":2250,"pins":[{"number":"2","net":"TRIG","x":800,"y":2180},{"number":"3","net":"BUZZ_OUT","x":800,"y":2260},{"number":"4","net":"VCC_5V","x":800,"y":2320},{"number":"1","net":"GND","x":1000,"y":2180}]},{"id":"c_q1","designator":"Q1","name":"AO3400A","footprint":"SOT-23","layer":1,"x":2050,"y":-650,"pins":[{"number":"1","net":"MOS_GATE","x":1980,"y":-600},{"number":"2","net":"GND","x":1980,"y":-700},{"number":"3","net":"LOAD_SW","x":2120,"y":-650}]},{"id":"c_q2","designator":"Q2","name":"S8050","footprint":"SOT-23","layer":1,"x":700,"y":-800,"pins":[{"number":"1","net":"BUZZ_DRV","x":630,"y":-750},{"number":"2","net":"GND","x":630,"y":-850},{"number":"3","net":"BUZZ_NEG","x":770,"y":-800}]},{"id":"c_d1","designator":"D1","name":"SS34","footprint":"SMA","layer":1,"x":2200,"y":-1700,"pins":[{"number":"1","net":"GND","x":2100,"y":-1700},{"number":"2","net":"SW","x":2300,"y":-1700}]},{"id":"c_d2","designator":"D2","name":"SMAJ5.0A","footprint":"SMA","layer":1,"x":-3400,"y":2400,"pins":[{"number":"1","net":"VCC_5V","x":-3500,"y":2400},{"number":"2","net":"GND","x":-3300,"y":2400}]},{"id":"c_d3","designator":"D3","name":"1N4148","footprint":"SOD-123","layer":1,"x":1350,"y":-800,"pins":[{"number":"1","net":"BUZZ_OUT","x":1300,"y":-800},{"number":"2","net":"BUZZ_DRV","x":1400,"y":-800}]},{"id":"c_led1","designator":"LED1","name":"LED_Red_0603","footprint":"0603","layer":1,"x":-3200,"y":1100,"pins":[{"number":"1","net":"LED_PWR","x":-3250,"y":1100},{"number":"2","net":"GND","x":-3150,"y":1100}]},{"id":"c_y1","designator":"Y1","name":"8MHz","footprint":"HC-49S-SMD","layer":1,"x":-2700,"y":500,"pins":[{"number":"1","net":"XTAL_IN","x":-2740,"y":500},{"number":"2","net":"XTAL_OUT","x":-2660,"y":500}]},{"id":"c_y2","designator":"Y2","name":"32.768kHz","footprint":"3215","layer":1,"x":-2700,"y":200,"pins":[{"number":"1","net":"RTC_IN","x":-2740,"y":200},{"number":"2","net":"RTC_OUT","x":-2660,"y":200}]},{"id":"c_l1","designator":"L1","name":"10uH 3A","footprint":"CD54","layer":1,"x":2750,"y":-1900,"pins":[{"number":"1","net":"SW","x":2700,"y":-1900},{"number":"2","net":"VCC_5V","x":2800,"y":-1900}]},{"id":"c_fb1","designator":"FB1","name":"120R@100MHz","footprint":"0603","layer":1,"x":-2900,"y":1800,"pins":[{"number":"1","net":"VCC_5V","x":-2940,"y":1800},{"number":"2","net":"VCC_5V_F","x":-2860,"y":1800}]},{"id":"c_c1","designator":"C1","name":"10uF/25V","footprint":"1206","layer":1,"x":-4300,"y":2200,"pins":[{"number":"1","net":"VCC_5V","x":-4350,"y":2200},{"number":"2","net":"GND","x":-4250,"y":2200}]},{"id":"c_c2","designator":"C2","name":"100nF","footprint":"0603","layer":1,"x":-1300,"y":900,"pins":[{"number":"1","net":"VDD_3V3","x":-1340,"y":900},{"number":"2","net":"GND","x":-1260,"y":900}]},{"id":"c_c3","designator":"C3","name":"22pF","footprint":"0402","layer":1,"x":-2700,"y":750,"pins":[{"number":"1","net":"XTAL_IN","x":-2730,"y":750},{"number":"2","net":"GND","x":-2670,"y":750}]},{"id":"c_r1","designator":"R1","name":"10k","footprint":"0603","layer":1,"x":-2200,"y":1000,"pins":[{"number":"1","net":"VDD_3V3","x":-2250,"y":1000},{"number":"2","net":"NRST","x":-2150,"y":1000}]},{"id":"c_r2","designator":"R2","name":"4.7k","footprint":"0603","layer":1,"x":-1100,"y":1900,"pins":[{"number":"1","net":"VDD_3V3","x":-1150,"y":1900},{"number":"2","net":"I2C_SDA","x":-1050,"y":1900}]},{"id":"c_r3","designator":"R3","name":"120R","footprint":"0603","layer":1,"x":3100,"y":1750,"pins":[{"number":"1","net":"CANH","x":3050,"y":1750},{"number":"2","net":"CANL","x":3150,"y":1750}]},{"id":"c_f1","designator":"F1","name":"PPTC 500mA","footprint":"0805","layer":1,"x":-4300,"y":1200,"pins":[{"number":"1","net":"USB_5V","x":-4350,"y":1200},{"number":"2","net":"VCC_5V","x":-4250,"y":1200}]},{"id":"c_j1","designator":"J1","name":"USB-Type-C-16P","footprint":"TYPE-C-16P","layer":1,"x":-3800,"y":-2400,"pins":[{"number":"A4","net":"USB_5V","x":-3820,"y":-2300},{"number":"A5","net":"CC1","x":-3780,"y":-2300},{"number":"A6","net":"USB_DP","x":-3740,"y":-2300},{"number":"A7","net":"USB_DM","x":-3700,"y":-2300},{"number":"A1","net":"GND","x":-3800,"y":-2500}]},{"id":"c_j2","designator":"J2","name":"Header-2x4","footprint":"H2.54-2x4P","layer":1,"x":-1400,"y":2300,"pins":[{"number":"1","net":"VDD_3V3","x":-1430,"y":2400},{"number":"2","net":"SWDIO","x":-1370,"y":2400},{"number":"3","net":"GND","x":-1430,"y":2250},{"number":"4","net":"SWCLK","x":-1370,"y":2250},{"number":"5","net":"UART1_TX","x":-1430,"y":2150},{"number":"6","net":"NRST","x":-1370,"y":2150}]},{"id":"c_j3","designator":"J3","name":"KF301-2P","footprint":"KF301-2P","layer":1,"x":3300,"y":2100,"pins":[{"number":"1","net":"CANH","x":3260,"y":2150},{"number":"2","net":"CANL","x":3340,"y":2150}]},{"id":"c_j4","designator":"J4","name":"DC-005","footprint":"DC-005","layer":1,"x":4000,"y":-800,"pins":[{"number":"1","net":"VCC_12V","x":4080,"y":-800},{"number":"2","net":"GND","x":3920,"y":-800}]},{"id":"c_sw1","designator":"SW1","name":"RESET_KEY","footprint":"SW-SMD-3x6","layer":1,"x":-2450,"y":1000,"pins":[{"number":"1","net":"NRST","x":-2500,"y":1000},{"number":"2","net":"GND","x":-2400,"y":1000}]},{"id":"c_bz1","designator":"BZ1","name":"BUZZER_3V","footprint":"BUZ-9x5.5","layer":1,"x":750,"y":-1300,"pins":[{"number":"1","net":"VCC_5V","x":700,"y":-1300},{"number":"2","net":"BUZZ_NEG","x":800,"y":-1300}]},{"id":"c_tp1","designator":"TP1","name":"TP_3V3","footprint":"TP-1.0","layer":1,"x":-3500,"y":1200,"pins":[{"number":"1","net":"VDD_3V3","x":-3500,"y":1200}]},{"id":"c_tp2","designator":"TP2","name":"TP_GND","footprint":"TP-1.0","layer":1,"x":-3500,"y":1000,"pins":[{"number":"1","net":"GND","x":-3500,"y":1000}]}]};
@@ -2978,10 +2988,36 @@ window.__ANATOMY_DEMO__ = {"boardName":"AX-7 参考板（离线演示 · 模拟�
 			enrichBoardFromLcscLib(state.rawList, state.boardKey, true);
 		}
 
-		// ---------------- AI 讲解（本机 Ollama / OpenAI 兼容接口；未配置也可复制提示词给任意 AI） ----------------
+		// ---------------- AI 实时讲解（内置服务商预设：Ollama / DeepSeek / 通义 / Kimi / 智谱 / 硅基流动 / OpenAI / 自定义 OpenAI 兼容） ----------------
 		var LS_KEY_AICFG = 'pcb_anatomy_ai_cfg_v1';
 		var aiCfgCache = null;
-		function defaultAiCfg() { return { kind: 'ollama', baseUrl: 'http://127.0.0.1:11434', model: 'qwen3.5:4b', apiKey: '', timeoutMs: 60000 }; }
+		var AI_PROVIDERS = [
+			{ id: 'ollama', short: 'Ollama', label: 'Ollama 本机模型（免 Key）', kind: 'ollama', baseUrl: 'http://127.0.0.1:11434', models: ['qwen3.5:4b'], defaultModel: 'qwen3.5:4b', needKey: false, note: '需本机已安装并运行 Ollama（ollama serve），默认 11434 端口；不需要 API Key。' },
+			{ id: 'deepseek', short: 'DeepSeek', label: 'DeepSeek 深度求索', kind: 'openai', baseUrl: 'https://api.deepseek.com/v1', models: ['deepseek-chat', 'deepseek-reasoner'], defaultModel: 'deepseek-chat', needKey: true, keyUrl: 'https://platform.deepseek.com/api_keys', note: '在 platform.deepseek.com 创建 API Key，粘贴到下方即可实时讲解。' },
+			{ id: 'dashscope', short: '通义千问', label: '通义千问（阿里云百炼 DashScope）', kind: 'openai', baseUrl: 'https://dashscope.aliyuncs.com/compatible-mode/v1', models: ['qwen-plus', 'qwen-turbo', 'qwen-max', 'qwen-long'], defaultModel: 'qwen-plus', needKey: true, keyUrl: 'https://bailian.console.aliyun.com/', note: '在阿里云百炼控制台创建 API Key（sk- 开头）。' },
+			{ id: 'moonshot', short: 'Kimi', label: 'Kimi（月之暗面 Moonshot）', kind: 'openai', baseUrl: 'https://api.moonshot.cn/v1', models: ['moonshot-v1-8k', 'moonshot-v1-32k', 'kimi-latest'], defaultModel: 'moonshot-v1-8k', needKey: true, keyUrl: 'https://platform.moonshot.cn/console/api-keys', note: '在 Moonshot 开放平台创建 API Key。' },
+			{ id: 'zhipu', short: '智谱 GLM', label: '智谱 GLM（BigModel）', kind: 'openai', baseUrl: 'https://open.bigmodel.cn/api/paas/v4', models: ['glm-4-flash', 'glm-4-air', 'glm-4-plus'], defaultModel: 'glm-4-flash', needKey: true, keyUrl: 'https://open.bigmodel.cn/usercenter/apikeys', note: '在智谱开放平台创建 API Key；glm-4-flash 有免费额度。' },
+			{ id: 'siliconflow', short: '硅基流动', label: '硅基流动 SiliconFlow', kind: 'openai', baseUrl: 'https://api.siliconflow.cn/v1', models: ['Qwen/Qwen2.5-7B-Instruct', 'Qwen/Qwen2.5-72B-Instruct', 'deepseek-ai/DeepSeek-V3'], defaultModel: 'Qwen/Qwen2.5-7B-Instruct', needKey: true, keyUrl: 'https://cloud.siliconflow.cn/account/ak', note: '在硅基流动控制台创建 API Key（模型名带斜杠，可直接从下拉选）。' },
+			{ id: 'openai', short: 'OpenAI', label: 'OpenAI', kind: 'openai', baseUrl: 'https://api.openai.com/v1', models: ['gpt-4o-mini', 'gpt-4o', 'gpt-4.1-mini'], defaultModel: 'gpt-4o-mini', needKey: true, keyUrl: 'https://platform.openai.com/api-keys', note: '需要可访问 api.openai.com 的网络环境。' },
+			{ id: 'custom', short: '自定义接口', label: '自定义 OpenAI 兼容接口（中转 / 自建）', kind: 'openai', baseUrl: '', models: [], defaultModel: '', needKey: false, note: '任何 OpenAI 兼容接口：填 Base URL（如 https://xxx/v1，或自建 http://127.0.0.1:8000/v1）与模型名，Key 按需填写。' },
+		];
+		function providerOf(id) {
+			for (var i = 0; i < AI_PROVIDERS.length; i++) if (AI_PROVIDERS[i].id === id) return AI_PROVIDERS[i];
+			return AI_PROVIDERS[0];
+		}
+		function inferProviderId(o) {
+			if (o && o.provider) { for (var i = 0; i < AI_PROVIDERS.length; i++) if (AI_PROVIDERS[i].id === o.provider) return o.provider; }
+			var b = String((o && o.baseUrl) || '').toLowerCase();
+			if (b.indexOf('deepseek') >= 0) return 'deepseek';
+			if (b.indexOf('dashscope') >= 0) return 'dashscope';
+			if (b.indexOf('moonshot') >= 0 || b.indexOf('kimi') >= 0) return 'moonshot';
+			if (b.indexOf('bigmodel') >= 0) return 'zhipu';
+			if (b.indexOf('siliconflow') >= 0) return 'siliconflow';
+			if (b.indexOf('openai.com') >= 0) return 'openai';
+			if (o && o.kind === 'ollama') return 'ollama';
+			return 'custom';
+		}
+		function defaultAiCfg() { return { provider: 'ollama', kind: 'ollama', baseUrl: 'http://127.0.0.1:11434', model: 'qwen3.5:4b', apiKey: '', keys: {}, timeoutMs: 60000 }; }
 		function loadAiCfg() {
 			if (aiCfgCache) return aiCfgCache;
 			var cfg = defaultAiCfg();
@@ -2991,9 +3027,14 @@ window.__ANATOMY_DEMO__ = {"boardName":"AX-7 参考板（离线演示 · 模拟�
 					var o = JSON.parse(raw);
 					if (o && typeof o === 'object') {
 						for (var k in cfg) if (Object.prototype.hasOwnProperty.call(cfg, k) && o[k] !== undefined && o[k] !== null) cfg[k] = o[k];
+						if (!o.provider) cfg.provider = inferProviderId(o);
 					}
 				}
 			} catch (e) {}
+			cfg.provider = providerOf(cfg.provider).id;
+			cfg.kind = providerOf(cfg.provider).kind;
+			if (!cfg.keys || typeof cfg.keys !== 'object') cfg.keys = {};
+			if (cfg.apiKey && cfg.provider && !cfg.keys[cfg.provider]) cfg.keys[cfg.provider] = cfg.apiKey;
 			cfg.timeoutMs = Math.max(5000, parseInt(cfg.timeoutMs, 10) || 60000);
 			aiCfgCache = cfg;
 			return cfg;
@@ -3002,34 +3043,69 @@ window.__ANATOMY_DEMO__ = {"boardName":"AX-7 参考板（离线演示 · 模拟�
 			aiCfgCache = cfg;
 			try { window.localStorage.setItem(LS_KEY_AICFG, JSON.stringify(cfg)); } catch (e) {}
 		}
+		function aiCfgLabel(cfg) {
+			var p = providerOf(cfg && cfg.provider);
+			return p.short + (cfg && cfg.model ? ' · ' + cfg.model : '');
+		}
+		function refreshAiModelList(p, extraIds) {
+			var list = $('aiModelList');
+			if (!list) return;
+			list.innerHTML = '';
+			var seen = {};
+			var all = (extraIds && extraIds.length ? extraIds : []).concat(p && p.models ? p.models : []);
+			for (var i = 0; i < all.length && i < 80; i++) {
+				var id = String(all[i] || '').trim();
+				if (!id || seen[id]) continue;
+				seen[id] = 1;
+				var opt = document.createElement('option');
+				opt.value = id;
+				list.appendChild(opt);
+			}
+		}
+		function applyAiProviderToModal(pid, fillSaved) {
+			var p = providerOf(pid);
+			var cfg = loadAiCfg();
+			var saved = !!fillSaved && cfg.provider === p.id;
+			$('aiBase').value = saved ? (cfg.baseUrl || p.baseUrl) : (p.baseUrl || '');
+			$('aiModel').value = saved ? (cfg.model || p.defaultModel) : (p.defaultModel || '');
+			$('aiKey').value = saved ? (cfg.apiKey || (cfg.keys && cfg.keys[p.id]) || '') : ((cfg.keys && cfg.keys[p.id]) || '');
+			refreshAiModelList(p);
+			$('aiKeyLabel').textContent = p.needKey ? ('API Key（只存本机' + (p.keyUrl ? '；获取地址：' + p.keyUrl : '') + '）') : ('API Key（' + (p.id === 'ollama' ? 'Ollama 不需要，可留空' : '自建 / 中转接口按需填写') + '）');
+			$('aiKey').placeholder = p.needKey ? ('粘贴 ' + p.short + ' 的 API Key') : (p.id === 'ollama' ? '本机 Ollama 不需要 API Key' : '接口无需鉴权可留空');
+			$('aiCfgTip').textContent = p.note + ' 填好后点「检测连接」→「保存设置」，之后在元件详情点「✦ AI 实时讲解」即可。EDA 内首次请求若提示权限不足，请到 扩展管理器 → PCB 解剖台 → 权限设置 开启「允许外部交互」。';
+		}
 		function openAiModal() {
 			var cfg = loadAiCfg();
-			$('aiKind').value = cfg.kind === 'openai' ? 'openai' : 'ollama';
-			$('aiBase').value = cfg.baseUrl || '';
-			$('aiModel').value = cfg.model || '';
-			$('aiKey').value = cfg.apiKey || '';
+			$('aiProvider').value = cfg.provider;
+			applyAiProviderToModal(cfg.provider, true);
 			$('aiTimeout').value = cfg.timeoutMs || 60000;
-			$('aiCfgTip').textContent = '提示：连接本机 Ollama 不需要 API Key；使用云端服务请填 Base URL 与 API Key。EDA 内首次请求若提示权限不足，请到 扩展管理器 → PCB 解剖台 → 权限设置 开启「允许外部交互」。请求失败时解剖台仍可离线使用，并可退回「复制 AI 提示词」。';
 			$('aiModalMask').classList.add('show');
 		}
 		function closeAiModal() { $('aiModalMask').classList.remove('show'); }
 		function readAiModal() {
-			var kind = $('aiKind').value === 'openai' ? 'openai' : 'ollama';
-			var base = String($('aiBase').value || '').trim() || (kind === 'ollama' ? 'http://127.0.0.1:11434' : '');
-			var model = String($('aiModel').value || '').trim();
-			if (!model) model = kind === 'ollama' ? 'qwen3.5:4b' : '';
+			var pid = $('aiProvider').value || 'ollama';
+			var p = providerOf(pid);
+			var base = String($('aiBase').value || '').trim() || p.baseUrl || '';
+			var model = String($('aiModel').value || '').trim() || p.defaultModel || '';
 			var timeoutMs = parseInt($('aiTimeout').value, 10);
 			if (!timeoutMs || timeoutMs < 5000) timeoutMs = 60000;
-			return { kind: kind, baseUrl: base, model: model, apiKey: String($('aiKey').value || '').trim(), timeoutMs: timeoutMs };
+			var apiKey = String($('aiKey').value || '').trim();
+			var keys = {};
+			var old = loadAiCfg();
+			if (old && old.keys) for (var k in old.keys) if (Object.prototype.hasOwnProperty.call(old.keys, k)) keys[k] = old.keys[k];
+			keys[pid] = apiKey;
+			return { provider: pid, kind: p.kind, baseUrl: base, model: model, apiKey: apiKey, keys: keys, timeoutMs: timeoutMs };
 		}
 		function saveAiModal() {
 			var cfg = readAiModal();
+			var p = providerOf(cfg.provider);
 			if (!cfg.baseUrl) { $('aiCfgTip').textContent = '请先填写接口地址（Base URL）。'; return; }
-			if (!cfg.model) { $('aiCfgTip').textContent = '请先填写模型名（例如 qwen3.5:4b 或 deepseek-chat）。'; return; }
+			if (!cfg.model) { $('aiCfgTip').textContent = '请先填写或选择模型名（例如 deepseek-chat / qwen-plus）。'; return; }
+			if (p.needKey && !cfg.apiKey) { $('aiCfgTip').textContent = '请先填写 ' + p.label + ' 的 API Key' + (p.keyUrl ? '（获取地址：' + p.keyUrl + '）' : '') + '，再保存。'; return; }
 			saveAiCfg(cfg);
 			closeAiModal();
 			renderDetail();
-			setStatus('● AI 设置已保存', 'ok', (cfg.kind === 'ollama' ? 'Ollama · ' : 'OpenAI 兼容 · ') + cfg.model);
+			setStatus('● AI 设置已保存', 'ok', p.short + ' · ' + cfg.model + ' · 点元件详情「✦ AI 实时讲解」即可使用');
 		}
 		async function httpRequest(url, method, body, apiKey) {
 			var headers = {};
@@ -3053,7 +3129,7 @@ window.__ANATOMY_DEMO__ = {"boardName":"AX-7 参考板（离线演示 · 模拟�
 				var timer = setTimeout(function () {
 					if (done) return;
 					done = true;
-					reject(new Error((label || '请求') + '超时（超过 ' + Math.round(ms / 1000) + ' 秒未返回）。可换更小的模型、调大超时，或改用「复制 AI 提示词」。'));
+					reject(new Error((label || '请求') + '超时（超过 ' + Math.round(ms / 1000) + ' 秒未返回）。可换更快的模型、调大超时，或改用「复制 AI 提示词」。'));
 				}, ms);
 				Promise.resolve(promise).then(function (v) {
 					if (done) return; done = true; clearTimeout(timer); resolve(v);
@@ -3062,27 +3138,70 @@ window.__ANATOMY_DEMO__ = {"boardName":"AX-7 参考板（离线演示 · 模拟�
 				});
 			});
 		}
+		function friendlyHttpError(status, text, cfg) {
+			var raw = String(text || '').replace(/\s+/g, ' ').trim();
+			var detail = '';
+			try {
+				var j = JSON.parse(text);
+				detail = (j && j.error && (j.error.message || j.error)) || (j && j.message) || (j && j.msg) || '';
+				if (typeof detail !== 'string') detail = JSON.stringify(detail);
+			} catch (e) { detail = raw; }
+			detail = String(detail || raw).slice(0, 180);
+			var p = cfg ? providerOf(cfg.provider) : null;
+			var hint = '';
+			if (status === 401) hint = 'API Key 无效、填错或已过期';
+			else if (status === 402) hint = '账户余额 / 额度不足';
+			else if (status === 403) hint = '没有权限访问该模型（可能未开通）';
+			else if (status === 404) hint = '接口地址或模型名不对（检查 Base URL 与模型名）';
+			else if (status === 429) hint = '请求太频繁或额度用尽，稍后再试';
+			else if (status >= 500) hint = '服务商暂时不可用，稍后再试';
+			return (hint ? hint + ' ' : '') + '（HTTP ' + status + (p ? ' · ' + p.short : '') + '）' + (detail ? '：' + detail : '');
+		}
+		function chatCompletionsUrl(base) {
+			base = String(base || '').replace(/\/+$/, '');
+			return /\/v\d+[a-z]*$/.test(base) ? (base + '/chat/completions') : (base + '/v1/chat/completions');
+		}
+		function modelsUrl(base) {
+			base = String(base || '').replace(/\/+$/, '');
+			return /\/v\d+[a-z]*$/.test(base) ? (base + '/models') : (base + '/v1/models');
+		}
 		async function probeAi() {
 			var cfg = readAiModal();
-			$('aiCfgTip').textContent = '正在检测连接…';
+			var p = providerOf(cfg.provider);
+			if (!cfg.baseUrl) { $('aiCfgTip').textContent = '请先填写接口地址（Base URL）。'; return; }
+			if (!cfg.model) { $('aiCfgTip').textContent = '请先填写或选择模型名。'; return; }
+			if (p.needKey && !cfg.apiKey) { $('aiCfgTip').textContent = '请先填写 ' + p.label + ' 的 API Key' + (p.keyUrl ? '（获取地址：' + p.keyUrl + '）' : '') + '。'; return; }
+			$('aiCfgTip').textContent = '正在检测 ' + p.short + ' 连接…';
 			try {
 				if (cfg.kind === 'ollama') {
 					var base = cfg.baseUrl.replace(/\/+$/, '').replace(/\/v1$/, '');
-					var r = await withTimeout(httpRequest(base + '/api/tags', 'GET', null, ''), 10000, '检测连接');
+					var r = await withTimeout(httpRequest(base + '/api/tags', 'GET', null, ''), 12000, '检测连接');
 					var tx = await r.text();
+					if (!r.ok) throw new Error('Ollama 接口返回 HTTP ' + r.status + '：' + String(tx || '').slice(0, 150));
 					var j = JSON.parse(tx);
 					var names = (j.models || []).map(function (m) { return m.name || m.model; }).filter(Boolean);
-					if (names.length && (!cfg.model || names.indexOf(cfg.model) < 0)) { $('aiModel').value = names[0]; }
-					$('aiCfgTip').textContent = '连接成功：本机 Ollama 可用模型：' + (names.join('、') || '（无，请先 ollama pull 一个模型）');
+					refreshAiModelList(p, names);
+					if (names.length && (!cfg.model || (names.indexOf(cfg.model) < 0 && p.models.indexOf(cfg.model) < 0))) { $('aiModel').value = names[0]; }
+					$('aiCfgTip').textContent = '连接成功：本机 Ollama 可用模型：' + (names.join('、') || '（无，请先 ollama pull 一个模型）') + '；点「保存设置」生效。';
 				} else {
-					var base2 = cfg.baseUrl.replace(/\/+$/, '');
-					var url = /\/v\d+$/.test(base2) ? base2 + '/models' : base2 + '/v1/models';
-					var r2 = await withTimeout(httpRequest(url, 'GET', null, cfg.apiKey), 10000, '检测连接');
+					var r2 = await withTimeout(httpRequest(modelsUrl(cfg.baseUrl), 'GET', null, cfg.apiKey), 15000, '检测连接');
 					var tx2 = await r2.text();
-					var j2 = JSON.parse(tx2);
-					var ids = (j2.data || []).map(function (m) { return m.id; }).filter(Boolean);
-					if (ids.length && (!cfg.model || ids.indexOf(cfg.model) < 0)) { $('aiModel').value = ids[0]; }
-					$('aiCfgTip').textContent = '连接成功：可用模型 ' + (ids.slice(0, 8).join('、') || '（接口未列出）');
+					if (r2.ok) {
+						var j2 = null; try { j2 = JSON.parse(tx2); } catch (e0) {}
+						var ids = (j2 && j2.data ? j2.data : []).map(function (m) { return m.id; }).filter(Boolean);
+						refreshAiModelList(p, ids);
+						if (ids.length && (!cfg.model || (ids.indexOf(cfg.model) < 0 && p.models.indexOf(cfg.model) < 0))) { $('aiModel').value = ids[0]; }
+						$('aiCfgTip').textContent = '连接成功：' + p.label + ' 可用模型 ' + ids.length + ' 个' + (ids.length ? '（' + ids.slice(0, 8).join('、') + '）' : '') + '；模型可下拉选，点「保存设置」生效。';
+					} else if (r2.status === 401 || r2.status === 403) {
+						throw new Error(friendlyHttpError(r2.status, tx2, cfg));
+					} else {
+						// 有些服务商不提供 /models：改用一次极小的 chat 请求验证 Key 与模型
+						var bodyc = JSON.stringify({ model: cfg.model, stream: false, max_tokens: 1, messages: [{ role: 'user', content: 'ping' }] });
+						var rc = await withTimeout(httpRequest(chatCompletionsUrl(cfg.baseUrl), 'POST', bodyc, cfg.apiKey || ''), 20000, '检测连接');
+						var txc = await rc.text();
+						if (!rc.ok) throw new Error(friendlyHttpError(rc.status, txc, cfg));
+						$('aiCfgTip').textContent = '连接成功：' + p.label + ' 已用最小请求验证（模型 ' + cfg.model + ' 可正常调用）；点「保存设置」生效。';
+					}
 				}
 			} catch (e) {
 				$('aiCfgTip').textContent = '检测失败：' + String((e && e.message) || e);
@@ -3090,12 +3209,13 @@ window.__ANATOMY_DEMO__ = {"boardName":"AX-7 参考板（离线演示 · 模拟�
 		}
 		async function callAi(messages, cfg) {
 			cfg = cfg || loadAiCfg();
+			var p = providerOf(cfg.provider);
 			var ms = cfg.timeoutMs || 60000;
 			if (cfg.kind === 'ollama') {
 				var base = String(cfg.baseUrl || 'http://127.0.0.1:11434').replace(/\/+$/, '');
 				if (/\/v1$/.test(base)) base = base.slice(0, -3);
 				var body = JSON.stringify({ model: cfg.model || 'qwen3.5:4b', stream: false, think: false, messages: messages, options: { num_predict: 900 } });
-				var r = await withTimeout(httpRequest(base + '/api/chat', 'POST', body, ''), ms, 'AI 请求');
+				var r = await withTimeout(httpRequest(base + '/api/chat', 'POST', body, ''), ms, p.short + ' 请求');
 				if (!r || !r.ok) { var et = ''; try { et = await r.text(); } catch (e2) {} throw new Error('AI 接口返回 HTTP ' + (r && r.status) + ' ' + String(et || '').slice(0, 200)); }
 				var tx = await r.text();
 				var j = null; try { j = JSON.parse(tx); } catch (e3) {}
@@ -3104,11 +3224,12 @@ window.__ANATOMY_DEMO__ = {"boardName":"AX-7 参考板（离线演示 · 模拟�
 				return content.trim();
 			}
 			var base2 = String(cfg.baseUrl || '').replace(/\/+$/, '');
-			if (!base2) throw new Error('未配置接口地址，请点「⚙ AI 设置」填写 Base URL');
-			var url2 = /\/v\d+$/.test(base2) ? (base2 + '/chat/completions') : (base2 + '/v1/chat/completions');
+			if (!base2) throw new Error('未配置接口地址，请点「⚙ AI 设置」选择服务商或填写 Base URL');
+			if (p.needKey && !cfg.apiKey) throw new Error('未填写 API Key，请点「⚙ AI 设置」粘贴 ' + p.short + ' 的 API Key');
+			var url2 = chatCompletionsUrl(base2);
 			var body2 = JSON.stringify({ model: cfg.model || '', stream: false, temperature: 0.2, messages: messages });
-			var r2 = await withTimeout(httpRequest(url2, 'POST', body2, cfg.apiKey || ''), ms, 'AI 请求');
-			if (!r2 || !r2.ok) { var et2 = ''; try { et2 = await r2.text(); } catch (e4) {} throw new Error('AI 接口返回 HTTP ' + (r2 && r2.status) + ' ' + String(et2 || '').slice(0, 200)); }
+			var r2 = await withTimeout(httpRequest(url2, 'POST', body2, cfg.apiKey || ''), ms, p.short + ' 请求');
+			if (!r2 || !r2.ok) { var et2 = ''; try { et2 = await r2.text(); } catch (e4) {} throw new Error(friendlyHttpError(r2 && r2.status, et2, cfg)); }
 			var tx2 = await r2.text();
 			var j2 = null; try { j2 = JSON.parse(tx2); } catch (e5) {}
 			var c2 = j2 && j2.choices && j2.choices[0] && j2.choices[0].message ? String(j2.choices[0].message.content || '') : '';
@@ -3163,9 +3284,10 @@ window.__ANATOMY_DEMO__ = {"boardName":"AX-7 参考板（离线演示 · 模拟�
 		async function aiExplainFor(c) {
 			if (!c || state.aiBusyId) return;
 			var cfg = loadAiCfg();
+			var p = providerOf(cfg.provider);
 			state.aiBusyId = c.id; state.aiErr = ''; state.aiErrId = '';
 			renderDetail();
-			setStatus('… AI 正在讲解 ' + c.designator, 'warn', '模型 ' + (cfg.model || '未设置') + ' · 超时 ' + Math.round((cfg.timeoutMs || 60000) / 1000) + 's');
+			setStatus('… AI 正在实时讲解 ' + c.designator, 'warn', p.short + ' · ' + (cfg.model || '未设置') + ' · 超时 ' + Math.round((cfg.timeoutMs || 60000) / 1000) + 's');
 			try {
 				var prompt = buildAiPrompt(c);
 				var text = await callAi([
@@ -3174,12 +3296,12 @@ window.__ANATOMY_DEMO__ = {"boardName":"AX-7 参考板（离线演示 · 模拟�
 				], cfg);
 				var rec = compRec(c, true);
 				if (rec) {
-					rec.ai = { text: text, model: cfg.model || (cfg.kind === 'ollama' ? 'ollama' : 'ai'), ts: Date.now() };
+					rec.ai = { text: text, model: cfg.model || p.short, provider: p.short, ts: Date.now() };
 					rec.aiSig = aiDataSig(c);
 					saveStore();
 				}
 				state.aiErr = '';
-				setStatus('● AI 讲解完成', 'ok', c.designator + ' · ' + (cfg.model || 'AI'));
+				setStatus('● AI 讲解完成', 'ok', c.designator + ' · ' + p.short + ' · ' + (cfg.model || 'AI'));
 			} catch (e) {
 				state.aiErr = String((e && e.message) ? e.message : e);
 				state.aiErrId = c.id;
@@ -3598,18 +3720,21 @@ window.__ANATOMY_DEMO__ = {"boardName":"AX-7 参考板（离线演示 · 模拟�
 			// AI 讲解卡
 			var aiRec = aiOf(c);
 			var aiCfgNow = loadAiCfg();
+			var aiProvNow = providerOf(aiCfgNow.provider);
+			var aiNoKey = !!(aiProvNow.needKey && !aiCfgNow.apiKey);
 			var aiBusy = state.aiBusyId === c.id;
-			var aiHtml = '<div class="ai-box"><div class="t">AI 讲解' +
-					'<span style="color:#8aa0b5;letter-spacing:0;font-weight:400">' + esc((aiCfgNow.kind === 'ollama' ? '本机 Ollama' : 'OpenAI 兼容') + (aiCfgNow.model ? ' · ' + aiCfgNow.model : '')) + '</span></div>' +
+			var aiHtml = '<div class="ai-box"><div class="t">AI 实时讲解' +
+					'<span style="color:#8aa0b5;letter-spacing:0;font-weight:400">' + esc(aiCfgLabel(aiCfgNow)) + '</span></div>' +
 				'<div class="acts">' +
 					'<button class="btn" data-action="aiExplain"' + (aiBusy ? ' disabled' : '') + ' title="用已配置的 AI 接口，结合本元件数据、立创库描述、引脚网络和数据手册要点生成讲解">' + (aiBusy ? 'AI 思考中…' : '✦ AI 讲解') + '</button>' +
 					'<button class="mini" data-action="copyAiPrompt" title="把当前元件的全部信息（含立创库描述、引脚网络、数据手册链接与要点、维修笔记）整理成提示词，复制给任意 AI 对话窗口">复制 AI 提示词</button>' +
 					'<button class="mini" data-action="aiConfig" title="配置 AI 接口：本机 Ollama 或 OpenAI 兼容（DeepSeek/通义/OpenAI 等）">⚙ AI 设置</button>' +
-					(aiRec ? '<button class="mini" data-action="aiClear" title="删除这个元件已保存的 AI 回答">清空回答</button>' : '') +
+					(aiRec ? '<button class="mini" data-action="aiCopyAns" title="复制保存的 AI 讲解全文">复制回答</button><button class="mini" data-action="aiClear" title="删除这个元件已保存的 AI 回答">清空回答</button>' : '') +
 				'</div>' +
-				(aiBusy ? '<div class="ans ai-busy">AI 正在结合本元件数据与数据手册要点思考…（首次调用本机模型可能要先加载模型，请稍候）</div>' : '') +
+				(aiNoKey && !aiRec ? '<div class="err">还没有填写 ' + esc(aiProvNow.short) + ' 的 API Key：点「⚙ AI 设置」→ 选服务商 → 粘贴 API Key → 检测连接并保存，即可在这里实时讲解；也可以直接点「复制 AI 提示词」给任意 AI 窗口。</div>' : '') +
+				(aiBusy ? '<div class="ans ai-busy">AI 正在结合本元件数据与数据手册要点实时讲解…（首次调用本机模型可能要先加载模型，请稍候）</div>' : '') +
 				(state.aiErr && state.aiErrId === c.id ? '<div class="err">' + esc(state.aiErr) + '</div>' : '') +
-				(aiRec && aiRec.text ? '<div class="ans">' + esc(aiRec.text) + '</div><div class="meta">' + esc((aiRec.model || 'AI') + (aiRec.ts ? ' · ' + new Date(aiRec.ts).toLocaleString() : '') + ' · 已按元件保存；数据变化后会自动失效需重新生成') + '</div>' : '') +
+				(aiRec && aiRec.text ? '<div class="ans">' + esc(aiRec.text) + '</div><div class="meta">' + esc((aiRec.provider ? aiRec.provider + ' · ' : '') + (aiRec.model || 'AI') + (aiRec.ts ? ' · ' + new Date(aiRec.ts).toLocaleString() : '') + ' · 已按元件保存；数据变化后会自动失效需重新生成') + '</div>' : '') +
 			'</div>';
 			el.innerHTML =
 				netHtml +
@@ -3633,7 +3758,7 @@ window.__ANATOMY_DEMO__ = {"boardName":"AX-7 参考板（离线演示 · 模拟�
 				'</div>' +
 				'<div class="sec"><div class="sec-title">它的作用</div><p>' + esc(d.purpose) + '</p>' + notes + lcscHtml + '</div>' +
 				netHintsHtml +
-				'<div class="sec"><div class="sec-title">数据手册与 AI 讲解<span class="sec-tools"><span style="color:#7f9db9;font-size:10px">AI 可结合手册要点讲解</span></span></div>' + dsHtml + aiHtml + '</div>' +
+				'<div class="sec"><div class="sec-title">数据手册与 AI 实时讲解<span class="sec-tools"><span style="color:#7f9db9;font-size:10px">选服务商 + API Key 即可连接</span></span></div>' + dsHtml + aiHtml + '</div>' +
 				'<div class="sec"><div class="sec-title">辅助判断 · 怎么测' +
 					'<span class="sec-tools"><span style="color:#7f9db9;font-size:10px">已测 ' + doneCount + '/' + d.checks.length + '</span>' +
 					'<button class="mini' + (state.stepMarkers ? ' on' : '') + '" data-action="toggleMarkers" title="' + esc(state.edaOk ? '把步骤编号标注到 EDA 画布（只读叠加，不改板）；切换元件自动清除' : '离线预览：在中间板图上显示步骤编号，在嘉立创EDA中会标注到真实画布') + '">' + (state.stepMarkers ? '● 画布标注已开' : '画布标注') + '</button></span></div>' +
@@ -4427,6 +4552,12 @@ window.__ANATOMY_DEMO__ = {"boardName":"AX-7 参考板（离线演示 · 模拟�
 			if (act === 'aiExplain') { aiExplainFor(c); return; }
 			if (act === 'copyAiPrompt') { copyPromptOf(c); return; }
 			if (act === 'aiConfig') { openAiModal(); return; }
+			if (act === 'aiCopyAns') {
+				var recAns = compRec(c, false);
+				if (recAns && recAns.ai && recAns.ai.text) copyTextWithStatus(recAns.ai.text, '● 已复制 ' + c.designator + ' 的 AI 讲解', '共 ' + recAns.ai.text.length + ' 字 · 可贴到维修记录 / 工单');
+				else setStatus('暂无 AI 回答可复制', 'warn', '先点「✦ AI 实时讲解」生成');
+				return;
+			}
 			if (act === 'aiClear') {
 				var recAI = compRec(c, true);
 				if (recAI) { delete recAI.ai; delete recAI.aiSig; saveStore(); }
@@ -4627,15 +4758,8 @@ window.__ANATOMY_DEMO__ = {"boardName":"AX-7 参考板（离线演示 · 模拟�
 				if (e.key === 'Escape') closeAiModal();
 				if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) saveAiModal();
 			});
-			$('aiKind').addEventListener('change', function () {
-				var isOll = $('aiKind').value === 'ollama';
-				if (isOll) {
-					if (!$('aiBase').value || /deepseek|openai|dashscope|siliconflow|moonshot/i.test($('aiBase').value)) $('aiBase').value = 'http://127.0.0.1:11434';
-					if (!$('aiModel').value || $('aiModel').value === 'deepseek-chat') $('aiModel').value = 'qwen3.5:4b';
-				} else {
-					if (!/deepseek|openai|dashscope|siliconflow|moonshot/i.test($('aiBase').value)) $('aiBase').value = 'https://api.deepseek.com/v1';
-					if (!$('aiModel').value || $('aiModel').value === 'qwen3.5:4b') $('aiModel').value = 'deepseek-chat';
-				}
+			$('aiProvider').addEventListener('change', function () {
+				applyAiProviderToModal($('aiProvider').value, false);
 			});
 		})();
 		$('btnFit').addEventListener('click', function () { fitView(); draw(); });
