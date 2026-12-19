@@ -375,7 +375,7 @@
 				<button class="btn" id="btnPopout" title="弹出为独立窗口：脱离嘉立创EDA 窗口，可拖到窗口外或另一块屏幕，仍与 EDA 实时联动">⧉ 独立窗口</button>
 				<button class="btn" id="btnRefresh" title="重新读取当前 PCB 元件">刷新</button>
 				<button class="btn" id="btnFit" title="适应窗口">适应</button>
-				<button class="btn" id="btnIso" title="立体视角：按住画布拖动可围绕中心全方位旋转，双击复位">立体视角</button>
+				<button class="btn" id="btnIso" title="立体视角：在嘉立创 3D 预览页会直接搬入官方 3D 渲染画面；其他页面为内置 3D（按住画布拖动可绕中心全方位旋转，双击复位）">立体视角</button>
 				<div class="split" id="reportSplit">
 					<button class="btn" id="btnReport" title="导出整板诊断报告（Markdown 维修工单 + 板图 PNG，含已测进度与维修笔记）；点右侧箭头可选精简或全量">导出报告 ▾</button>
 					<div class="pop" id="reportMenu">
@@ -542,6 +542,17 @@
 			isoRx: 32,
 			isoRy: -11,
 			isoScl: 0.9,
+			// 官方 3D 搬运模式：当前是嘉立创 3D 预览页时，立体视角直接显示官方 3D 渲染画面
+			official3d: false,
+			officialBusy: false,
+			officialImg: null,
+			officialBlobUrl: '',
+			officialTabId: '',
+			officialTimer: null,
+			officialErr: '',
+			officialZoom: 1,
+			officialPanX: 0,
+			officialPanY: 0,
 			// 透明图层：表层(淡红) / 底层(淡蓝)，透明度由右上角滑块调节（0.05 极淡 ~ 0.95 最明显）
 			layerOpacity: 0.5,
 			showTopLayer: true,
@@ -2439,6 +2450,129 @@
 
 		}
 
+		// ── 官方 3D 搬运：在嘉立创 3D 预览页时，直接取官方渲染画面显示在立体视角里 ──
+		function is3DPreviewDocType(t) {
+			return t === 15 || t === 27 || t === 'PCB_3D_PREVIEW' || t === 'PANEL_3D_PREVIEW' || t === 'PHOTOVIEW';
+		}
+		function stopOfficialPoll() {
+			if (state.officialTimer) {
+				try { clearInterval(state.officialTimer); } catch (e) {}
+				state.officialTimer = null;
+			}
+		}
+		function startOfficialPoll() {
+			stopOfficialPoll();
+			state.officialTimer = setInterval(function () {
+				if (!state.iso || !state.official3d) { stopOfficialPoll(); return; }
+				if (state.officialBusy) return;
+				try { pollOfficial3D(); } catch (e) {}
+			}, 1500);
+		}
+		async function pollOfficial3D() {
+			if (!state.edaOk || !state.iso || !state.official3d) return;
+			try {
+				var doc = await getDocInfoSafe();
+				if (doc && !is3DPreviewDocType(docTypeOf(doc))) return;
+				if (doc && doc.tabId) state.officialTabId = String(doc.tabId);
+				if (!state.officialTabId) return;
+				await captureOfficial3D();
+			} catch (e) {}
+		}
+		async function captureOfficial3D() {
+			if (!state.edaOk) return false;
+			var ec = (typeof eda !== 'undefined' && eda && eda.dmt_EditorControl) ? eda.dmt_EditorControl : null;
+			if (!ec || typeof ec.getCurrentRenderedAreaImage !== 'function') { state.officialErr = '当前 EDA 版本不支持画面导出'; return false; }
+			if (state.officialBusy) return !!state.officialImg;
+			state.officialBusy = true;
+			try {
+				var doc = await getDocInfoSafe();
+				var tid = (doc && doc.tabId && is3DPreviewDocType(docTypeOf(doc))) ? String(doc.tabId) : state.officialTabId;
+				if (!tid) { state.officialErr = '没有 3D 预览标签'; return false; }
+				var blob = await ec.getCurrentRenderedAreaImage(tid);
+				if (!blob || !blob.size) { state.officialErr = '3D 预览页没有返回画面'; return false; }
+				var url = URL.createObjectURL(blob);
+				var img = new Image();
+				await new Promise(function (resolve, reject) {
+					img.onload = resolve;
+					img.onerror = function () { reject(new Error('画面解码失败')); };
+					img.src = url;
+				});
+				var oldUrl = state.officialBlobUrl;
+				state.officialImg = img;
+				state.officialBlobUrl = url;
+				state.officialErr = '';
+				if (oldUrl && oldUrl !== url) { try { URL.revokeObjectURL(oldUrl); } catch (e2) {} }
+				if (state.official3d && state.iso) draw();
+				return true;
+			} catch (e) {
+				state.officialErr = e && e.message ? e.message : String(e);
+				return false;
+			} finally {
+				state.officialBusy = false;
+			}
+		}
+		async function tryEnterOfficial3D() {
+			try {
+				var doc = await getDocInfoSafe();
+				if (!doc || !is3DPreviewDocType(docTypeOf(doc)) || !doc.tabId) return false;
+				state.officialTabId = String(doc.tabId);
+				state.official3d = true;
+				state.officialErr = '';
+				state.officialZoom = 1;
+				state.officialPanX = 0;
+				state.officialPanY = 0;
+				var ok = await captureOfficial3D();
+				if (!ok) { await edaSleep(450); ok = await captureOfficial3D(); }
+				if (!ok) { state.official3d = false; return false; }
+				startOfficialPoll();
+				draw();
+				return true;
+			} catch (e) {
+				state.official3d = false;
+				return false;
+			}
+		}
+		function drawOfficial3D() {
+			var w = canvas._w, h = canvas._h, dpr = canvas._dpr;
+			ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+			ctx.clearRect(0, 0, w, h);
+			ctx.fillStyle = '#0b141d';
+			ctx.fillRect(0, 0, w, h);
+			var img = state.officialImg;
+			if (!img) {
+				ctx.fillStyle = 'rgba(210, 225, 240, 0.85)';
+				ctx.font = '13px sans-serif';
+				ctx.textAlign = 'center';
+				ctx.textBaseline = 'middle';
+				ctx.fillText(state.officialErr ? ('未能取到官方 3D 画面：' + state.officialErr) : '正在搬入嘉立创 3D 预览画面…', w / 2, h / 2);
+				ctx.textAlign = 'left';
+				ctx.textBaseline = 'alphabetic';
+				return;
+			}
+			var iw = img.naturalWidth || img.width || 1, ih = img.naturalHeight || img.height || 1;
+			var fit = Math.min(w / iw, h / ih);
+			var sc = fit * (num(state.officialZoom, 1) || 1);
+			var dw = iw * sc, dh = ih * sc;
+			var dx = (w - dw) / 2 + num(state.officialPanX, 0);
+			var dy = (h - dh) / 2 + num(state.officialPanY, 0);
+			ctx.imageSmoothingEnabled = true;
+			ctx.imageSmoothingQuality = 'high';
+			ctx.drawImage(img, dx, dy, dw, dh);
+			// 左上角标注
+			var label = '● 官方 3D 实景 · 嘉立创EDA 3D 预览';
+			ctx.font = '11px sans-serif';
+			var tw = ctx.measureText(label).width;
+			ctx.fillStyle = 'rgba(7, 16, 24, 0.74)';
+			ctx.fillRect(10, 10, tw + 20, 24);
+			ctx.strokeStyle = 'rgba(80, 220, 200, 0.5)';
+			ctx.lineWidth = 1;
+			ctx.strokeRect(10.5, 10.5, tw + 19, 23);
+			ctx.fillStyle = '#45e6cf';
+			ctx.textBaseline = 'middle';
+			ctx.fillText(label, 20, 22);
+			ctx.textBaseline = 'alphabetic';
+		}
+
 // ── 立体视角：真 3D 画布渲染（板厚 + 元件立体封装 + 分层铜箔 + 轨道旋转） ──
 		var ISO_PERSP = 1600;
 		var ISO_ZEXAG = 1.9;
@@ -3104,7 +3238,7 @@
 		function draw() {
 			if (!state.view.ready) fitView();
 			resizeCanvas();
-			if (isoActive()) { drawIso3D(); return; }
+			if (isoActive()) { if (state.official3d) drawOfficial3D(); else drawIso3D(); return; }
 			var w = canvas._w, h = canvas._h, dpr = canvas._dpr;
 			ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 			ctx.clearRect(0, 0, w, h);
@@ -3315,7 +3449,7 @@
 		}
 		function syncLayerCtl() {
 			var ct = $('chkTopLayer'), cb = $('chkBottomLayer'), sl = $('layerOpacity'), vv = $('layerOpacityVal'), box = $('layerCtl');
-			if (box) box.style.display = state.schematicMode ? 'none' : '';
+			if (box) box.style.display = (state.schematicMode || (state.iso && state.official3d)) ? 'none' : '';
 			if (ct) ct.checked = !!state.showTopLayer;
 			if (cb) cb.checked = !!state.showBottomLayer;
 			var trans = Math.round((1 - clamp(num(state.layerOpacity, 0.5), 0.05, 0.95)) * 100);
@@ -4382,6 +4516,7 @@
 			drag.on = true; drag.moved = 0; drag.x = e.clientX; drag.y = e.clientY;
 			drag.tx = state.view.tx; drag.ty = state.view.ty;
 			drag.rx = num(state.isoRx, 32); drag.ry = num(state.isoRy, -11);
+			drag.panX = num(state.officialPanX, 0); drag.panY = num(state.officialPanY, 0);
 			canvas.classList.add('drag');
 			try { canvas.setPointerCapture(e.pointerId); } catch (er) {}
 		});
@@ -4391,15 +4526,25 @@
 				drag.moved = Math.max(drag.moved, Math.abs(dx) + Math.abs(dy));
 				if (drag.moved > 4) {
 					if (isoActive()) {
-						// 立体视角：围绕画布中心做 3D 轨道旋转（左右可 360° 转，上下俯仰 -88°~88° 覆盖全方位视角）
-						state.isoRy = drag.ry + dx * 0.42;
-						state.isoRx = clamp(drag.rx - dy * 0.42, -88, 88);
-						draw();
+						if (state.official3d) {
+							state.officialPanX = drag.panX + dx; state.officialPanY = drag.panY + dy;
+							draw();
+						} else {
+							// 立体视角：围绕画布中心做 3D 轨道旋转（左右可 360° 转，上下俯仰 -88°~88° 覆盖全方位视角）
+							state.isoRy = drag.ry + dx * 0.42;
+							state.isoRx = clamp(drag.rx - dy * 0.42, -88, 88);
+							draw();
+						}
 					} else {
 						state.view.tx = drag.tx + dx; state.view.ty = drag.ty + dy;
 						draw();
 					}
 				}
+				return;
+			}
+			if (isoActive() && state.official3d) {
+				canvas.style.cursor = 'grab';
+				$('coord').textContent = '官方 3D 预览 · 滚轮缩放 / 拖拽平移';
 				return;
 			}
 			var th = null, hit = null, wx, wy;
@@ -4439,6 +4584,7 @@
 		});
 		canvas.addEventListener('click', function (e) {
 			if (drag.moved > 4) return;
+			if (isoActive() && state.official3d) return;
 			var thit = null, hit = null;
 			if (isoActive()) {
 				var sp = pointerScreen(e.clientX, e.clientY);
@@ -4466,11 +4612,37 @@
 			$('coord').textContent = '—';
 		});
 		canvas.addEventListener('dblclick', function () {
+			if (isoActive() && state.official3d) {
+				state.officialZoom = 1; state.officialPanX = 0; state.officialPanY = 0;
+				try { captureOfficial3D(); } catch (e) {}
+				draw();
+				return;
+			}
 			if (isoActive()) { state.isoRx = 32; state.isoRy = -11; }
 			fitView(); draw();
 		});
 		canvas.addEventListener('wheel', function (e) {
 			e.preventDefault();
+			if (isoActive() && state.official3d) {
+				var kk = e.deltaY < 0 ? 1.12 : 1 / 1.12;
+				var oldZ = num(state.officialZoom, 1) || 1;
+				var nz = clamp(oldZ * kk, 0.35, 8);
+				var wv = canvas._w || canvas.clientWidth || 10, hv = canvas._h || canvas.clientHeight || 10;
+				var oimg = state.officialImg;
+				if (oimg) {
+					var iw = oimg.naturalWidth || oimg.width || 1, ih = oimg.naturalHeight || oimg.height || 1;
+					var fit = Math.min(wv / iw, hv / ih);
+					var spw = pointerScreen(e.clientX, e.clientY);
+					var dx0 = (wv - iw * fit * oldZ) / 2 + num(state.officialPanX, 0);
+					var dy0 = (hv - ih * fit * oldZ) / 2 + num(state.officialPanY, 0);
+					var ux = (spw.x - dx0) / (iw * fit * oldZ), uy = (spw.y - dy0) / (ih * fit * oldZ);
+					state.officialZoom = nz;
+					state.officialPanX = spw.x - ux * iw * fit * nz - (wv - iw * fit * nz) / 2;
+					state.officialPanY = spw.y - uy * ih * fit * nz - (hv - ih * fit * nz) / 2;
+				} else { state.officialZoom = nz; }
+				draw();
+				return;
+			}
 			var k = e.deltaY < 0 ? 1.12 : 1 / 1.12;
 			var ns = clamp(state.view.scale * k, 0.03, 12);
 			var pt = pointerLocal(e.clientX, e.clientY); var sx = pt.x, sy = pt.y;
@@ -4751,16 +4923,47 @@
 			});
 		})();
 		$('btnFit').addEventListener('click', function () { fitView(); draw(); });
-		$('btnIso').addEventListener('click', function () {
-			state.iso = !state.iso;
-			if (state.iso) {
-				if (typeof state.isoRx !== 'number' || !isFinite(state.isoRx)) state.isoRx = 32;
-				if (typeof state.isoRy !== 'number' || !isFinite(state.isoRy)) state.isoRy = -11;
-			}
+		async function enterIsoMode() {
+			state.iso = true;
+			state.official3d = false;
+			if (state.officialBlobUrl) { try { URL.revokeObjectURL(state.officialBlobUrl); } catch (eo) {} state.officialBlobUrl = ''; }
+			state.officialImg = null;
+			if (typeof state.isoRx !== 'number' || !isFinite(state.isoRx)) state.isoRx = 32;
+			if (typeof state.isoRy !== 'number' || !isFinite(state.isoRy)) state.isoRy = -11;
 			applyIsoTransform();
-			if (state.iso) setStatus(state.schematicMode ? '● 立体视角 · 原理图 3D 立体视图' : '● 立体视角 · 真实 3D 板厚与元件立体封装', 'ok', '按住画布拖动 = 绕中心 360° 旋转 / 俯仰翻转 · 滚轮缩放 · 双击复位');
-			else setStatus('已退出立体视角 · 回到平面视图', 'ok', '按住拖动为平移');
+			setStatus('… 正在准备立体视角', 'warn', '正在检查当前是否为嘉立创 3D 预览页');
 			draw();
+			if (state.edaOk) {
+				var okOfficial = await tryEnterOfficial3D();
+				if (!state.iso) return;
+				applyIsoTransform();
+				syncLayerCtl();
+				if (okOfficial) {
+					setStatus('● 官方 3D 实景 · 嘉立创EDA 3D 渲染', 'ok', '已直接搬入当前 3D 预览页画面 · 在 EDA 的 3D 页旋转模型后自动同步 · 滚轮缩放 / 拖拽平移 · 双击刷新并复位');
+				} else {
+					setStatus(state.schematicMode ? '● 立体视角 · 原理图 3D 立体视图' : '● 立体视角 · 真实 3D 板厚与元件立体封装', 'ok', '按住画布拖动 = 绕中心 360° 旋转 / 俯仰翻转 · 滚轮缩放 · 双击复位（切到嘉立创 3D 预览页再点立体视角可搬入官方 3D 画面）');
+				}
+				draw();
+			} else {
+				syncLayerCtl();
+				setStatus(state.schematicMode ? '● 立体视角 · 原理图 3D 立体视图' : '● 立体视角 · 真实 3D 板厚与元件立体封装', 'ok', '按住画布拖动 = 绕中心 360° 旋转 / 俯仰翻转 · 滚轮缩放 · 双击复位');
+				draw();
+			}
+		}
+		$('btnIso').addEventListener('click', function () {
+			if (state.iso) {
+				state.iso = false;
+				state.official3d = false;
+				stopOfficialPoll();
+				if (state.officialBlobUrl) { try { URL.revokeObjectURL(state.officialBlobUrl); } catch (eo2) {} state.officialBlobUrl = ''; }
+				state.officialImg = null;
+				applyIsoTransform();
+				syncLayerCtl();
+				setStatus('已退出立体视角 · 回到平面视图', 'ok', '按住拖动为平移');
+				draw();
+				return;
+			}
+			void enterIsoMode();
 		});
 		$('btnRefresh').addEventListener('click', function () { refresh(); });
 		$('btnPopout').addEventListener('click', function () { popOutDetached(); });

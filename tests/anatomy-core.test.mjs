@@ -893,7 +893,7 @@ test('T27 v1.4.0：国内外主流大模型服务商全覆盖（国内 13 + 国�
 	}
 	// 版本
 	const ext = JSON.parse(fs.readFileSync(new URL('../extension.json', import.meta.url), 'utf8'));
-	assert.equal(ext.version, '1.16.0');
+	assert.equal(ext.version, '1.17.0');
 });
 
 test('T28 v1.5.0：选中元件后按实际走线连接（顶层红 / 底层蓝）并只显示相连引脚', () => {
@@ -957,7 +957,7 @@ test('T29 v1.6.0：丝印针脚名/网络名压在走线之上，走线可单独
 	assert.ok(clickBody.includes('hitTestRoute') && clickBody.includes('if (thit) { selectRoute(thit.tr); return; }'), '点击走线应优先单选走线');
 	// 版本
 	const ext = JSON.parse(fs.readFileSync(new URL('../extension.json', import.meta.url), 'utf8'));
-	assert.equal(ext.version, '1.16.0');
+	assert.equal(ext.version, '1.17.0');
 });
 
 test('T30 v1.7.0：点击走线高亮整条网络，按对应层色更亮更艳（不变白），其余走线变淡', () => {
@@ -980,7 +980,7 @@ test('T30 v1.7.0：点击走线高亮整条网络，按对应层色更亮更艳�
 	assert.ok(fnBody.includes('lw + 4.2') && fnBody.includes('lw2 + 1.4'), '整条线应加粗并带窄幅同色提亮边');
 	// 版本
 	const ext = JSON.parse(fs.readFileSync(new URL('../extension.json', import.meta.url), 'utf8'));
-	assert.equal(ext.version, '1.16.0');
+	assert.equal(ext.version, '1.17.0');
 });
 
 test('T31 v1.8.0：走线信息框覆盖整个窗口可任意拖动，不局限在 PCB 画布内', () => {
@@ -1009,13 +1009,13 @@ test('T31 v1.8.0：走线信息框覆盖整个窗口可任意拖动，不局限�
 	assert.ok(tpl.slice(drawStart, drawEnd).includes('syncRouteTip();'), 'draw() 应同步 DOM 浮框');
 	// 版本
 	const ext = JSON.parse(fs.readFileSync(new URL('../extension.json', import.meta.url), 'utf8'));
-	assert.equal(ext.version, '1.16.0');
+	assert.equal(ext.version, '1.17.0');
 });
 
 test('T32 v1.9.0：原理图页可用——读取网表/导线，把同网络相连的元件用直线连接', () => {
 	const tpl = fs.readFileSync(path.join(root, 'src/iframe-template.html'), 'utf-8');
 	const ext = JSON.parse(fs.readFileSync(new URL('../extension.json', import.meta.url), 'utf8'));
-	assert.equal(ext.version, '1.16.0');
+	assert.equal(ext.version, '1.17.0');
 	// 原理图菜单入口 + 分类
 	assert.ok(Array.isArray(ext.headerMenus.schematic) && ext.headerMenus.schematic.length > 0, 'extension.json 应声明 sch 顶部菜单');
 	const schMenu = ext.headerMenus.schematic[0].menuItems.map(x => x.registerFn);
@@ -1082,7 +1082,7 @@ test('T32 v1.9.0：原理图页可用——读取网表/导线，把同网络相
 
 test('T33 v1.10.0：独立窗口（脱离 EDA 窗口弹出）、菜单入口修正（schematic/快捷键）与借用 EDA 接口实时联动', () => {
 	const cfg = JSON.parse(fs.readFileSync(path.join(root, 'extension.json'), 'utf-8'));
-	assert.equal(cfg.version, '1.16.0');
+	assert.equal(cfg.version, '1.17.0');
 	// 1) 菜单：每个页面环境都声明「解剖台」，且修复原理图环境键名（schematic，不再使用已弃用的 sch）
 	const envs = ['home', 'blank', 'schematic', 'symbol', 'pcb', 'footprint', 'pcbView', 'panel', 'panelView'];
 	for (const env of envs) {
@@ -1141,7 +1141,7 @@ test('T35 v1.11.0：板图工业级 PCB 视觉重做（哑光阻焊/金属焊盘
 test('T36 v1.12.0：板框恢复旧深蓝底 + 淡蓝透明底层/淡红透明表层（透明度可调）+ 过孔等线白点 + 中间层各自颜色', () => {
 	const tpl = fs.readFileSync(path.join(root, 'src/iframe-template.html'), 'utf-8');
 	const ext = JSON.parse(fs.readFileSync(new URL('../extension.json', import.meta.url), 'utf8'));
-	assert.equal(ext.version, '1.16.0');
+	assert.equal(ext.version, '1.17.0');
 	// 1) 板框恢复之前的深蓝底 + 青色描边 + 100mil 点阵；v1.11 的绿色阻焊板色已移除
 	for (const kw of ['rgba(12, 46, 82, 0.55)', 'rgba(8, 30, 58, 0.38)', 'rgba(10, 40, 76, 0.5)', 'rgba(56, 242, 255, 0.85)', 'rgba(56, 242, 255, 0.12)'])
 		assert.ok(tpl.includes(kw), `模板应恢复旧板框要素：${kw}`);
@@ -1169,7 +1169,7 @@ test('T36 v1.12.0：板框恢复旧深蓝底 + 淡蓝透明底层/淡红透明�
 test('T37 v1.13.0：走线写实化——去霓虹模糊/细线清晰暗边，原理图模式隐藏图层控制条', () => {
 	const tpl = fs.readFileSync(path.join(root, 'src/iframe-template.html'), 'utf-8');
 	const ext = JSON.parse(fs.readFileSync(new URL('../extension.json', import.meta.url), 'utf8'));
-	assert.equal(ext.version, '1.16.0');
+	assert.equal(ext.version, '1.17.0');
 	// 线宽：原理图细而清晰，PCB 按 mil×缩放并收紧上下限
 	for (const kw of ['function trackDrawWidth', 'if (tr && tr.lk === \'sch\') return clamp(1.5 + num(s, 0) * 1.1, 1.5, 2.2)', 'clamp(num(tr && tr.w, 8) * num(s, 0), 1.5, 5.2)'])
 		assert.ok(tpl.includes(kw), `应包含写实线宽逻辑：${kw}`);
@@ -1200,7 +1200,7 @@ test('T37 v1.13.0：走线写实化——去霓虹模糊/细线清晰暗边，�
 test('T38 v1.16.0：立体视角为画布内真 3D 渲染（真实元件封装外观 + 写实比例 + 板厚 + 分层铜箔 + 屏幕空间拾取）', () => {
 	const tpl = fs.readFileSync(path.join(root, 'src/iframe-template.html'), 'utf-8');
 	const ext = JSON.parse(fs.readFileSync(new URL('../extension.json', import.meta.url), 'utf8'));
-	assert.equal(ext.version, '1.16.0');
+	assert.equal(ext.version, '1.17.0');
 	// 1) 不再用 CSS 平面变换假立体：移除旧 CSS transform 方案，改为画布内 3D 投影渲染
 	assert.ok(!tpl.includes('isoTransformCss'), '旧的 CSS transform 平面倾斜方案应移除');
 	assert.ok(!tpl.includes('canvas.style.transform = state.iso'), '画布不应再整体套 CSS 3D 变换');
@@ -1210,7 +1210,7 @@ test('T38 v1.16.0：立体视角为画布内真 3D 渲染（真实元件封装�
 	for (const kw of ['function drawBoardFace(z, alpha)', 'function drawBoardSide()', 'function drawCompBox(c, isVisibleSide)', 'function drawCompsPass(side, visible)', 'function drawOneTrack(tr, z, pickable)', 'function drawTracksByKind(lk)', 'function drawInnerTracks(asc)', 'function drawVias(zSurf)', 'function drawSilk(side)', 'function drawPlaneText(text, wx, wy, z, px, fill)', 'isoPolyPath(qf.pts)', 'isoShade(baseCol, qf.shade)', 'var capCol = \'#c8ced6\';', 'isoConvexHull(mainPrism.qBase.concat(mainPrism.qOut))', 'drawCompsPass(\'bottom\', false)', 'drawCompsPass(\'top\', true)', 'drawInnerTracks(true)', 'drawInnerTracks(false)', 'drawVias(hs + 2.4)', 'drawVias(-hs - 2.4)', 'drawSilk(\'top\')', 'drawSilk(\'bottom\')'])
 		assert.ok(tpl.includes(kw), `应包含 3D 几何绘制：${kw}`);
 	// 3) draw() 在立体视角下走 3D 渲染分支
-	assert.ok(tpl.includes('if (isoActive()) { drawIso3D(); return; }'), 'draw() 应分发到 drawIso3D');
+	assert.ok(tpl.includes('if (isoActive()) { if (state.official3d) drawOfficial3D(); else drawIso3D(); return; }'), 'draw() 应分发到 drawOfficial3D / drawIso3D');
 	// 3b) 原理图页也支持立体视角：isoActive 不再排除 schematicMode，sch 连线在 3D 中画为青绿细线
 	for (const kw of ['function isoActive() { return !!state.iso; }', 'if (tr.lk === \'sch\') return hs + 2.2;', 'var isSchMode = !!state.schematicMode;', 'drawTracksByKind(\'sch\');', '原理图 3D 立体视图'])
 		assert.ok(tpl.includes(kw), `应包含原理图 3D 立体支持：${kw}`);
@@ -1249,4 +1249,44 @@ test('T38 v1.16.0：立体视角为画布内真 3D 渲染（真实元件封装�
 		'var ISO_HEIGHT = { qfp: 50, sop: 60, sot23: 38, sot223: 55, res: 20, cap: 22',
 		'var ISO_ZEXAG = 1.9;',
 	]) assert.ok(tpl.includes(kw), `应包含真实元件外观与写实比例：${kw}`);
+});
+
+test('T39 v1.17.0：在嘉立创 3D 预览页时立体视角直接搬入官方 3D 渲染画面', () => {
+	const tpl = fs.readFileSync(path.join(root, 'src/iframe-template.html'), 'utf-8');
+	const ext = JSON.parse(fs.readFileSync(new URL('../extension.json', import.meta.url), 'utf8'));
+	assert.equal(ext.version, '1.17.0');
+	// 1) 使用 EDA 官方 API getCurrentRenderedAreaImage(tabId) 读取 3D 预览页渲染图像
+	for (const kw of [
+		'eda.dmt_EditorControl',
+		'getCurrentRenderedAreaImage',
+		'is3DPreviewDocType',
+		'function captureOfficial3D',
+		'function tryEnterOfficial3D',
+		'function drawOfficial3D',
+		'function pollOfficial3D',
+		'function startOfficialPoll',
+		'function stopOfficialPoll',
+		'● 官方 3D 实景 · 嘉立创EDA 3D 渲染',
+		'已直接搬入当前 3D 预览页画面',
+		'if (isoActive()) { if (state.official3d) drawOfficial3D(); else drawIso3D(); return; }',
+		'official3d: false',
+		'officialZoom: 1',
+		'officialPanX: 0',
+		'officialPanY: 0',
+	]) assert.ok(tpl.includes(kw), `应包含官方 3D 搬运能力：${kw}`);
+	// 2) 3D 预览页类型判定（PCB_3D_PREVIEW=15 / PANEL_3D_PREVIEW=27）
+	assert.ok(tpl.includes('t === 15 || t === 27') && tpl.includes('t === \'PCB_3D_PREVIEW\''), '应识别 3D 预览文档类型');
+	// 3) 官方模式下：拖拽平移、滚轮缩放、双击刷新并复位、退出清理
+	const dragStart = tpl.indexOf('canvas.addEventListener(\'pointerdown\'');
+	const dragEnd = tpl.indexOf('canvas.addEventListener(\'click\'', dragStart);
+	const dragBody = tpl.slice(dragStart, dragEnd);
+	assert.ok(dragBody.includes('if (state.official3d)') && dragBody.includes('state.officialPanX = drag.panX + dx; state.officialPanY = drag.panY + dy;'), '官方 3D 画面应支持拖拽平移');
+	assert.ok(tpl.includes('if (isoActive() && state.official3d) {') && tpl.includes('state.officialZoom = nz;'), '官方 3D 画面应支持滚轮缩放');
+	assert.ok(tpl.includes('try { captureOfficial3D(); } catch (e) {}'), '双击应刷新官方 3D 画面');
+	assert.ok(tpl.includes('URL.revokeObjectURL(state.officialBlobUrl)'), '退出/重进应释放旧画面 URL');
+	// 4) 官方画面模式下隐藏图层控制条，并标注「官方 3D 实景」
+	assert.ok(tpl.includes('(state.schematicMode || (state.iso && state.official3d)) ? \'none\' : \'\''), '官方 3D 模式应隐藏图层控制条');
+	assert.ok(tpl.includes('ctx.drawImage(img, dx, dy, dw, dh)'), '应把官方 3D 渲染图像画到画布上');
+	// 5) 非 3D 预览页仍回退到内置 3D
+	assert.ok(tpl.includes('if (!ok) { state.official3d = false; return false; }') && tpl.includes('else drawIso3D()'), '非 3D 预览页应回退内置 3D');
 });
