@@ -399,18 +399,9 @@
 		<div class="modal-mask" id="aiModalMask">
 			<div class="modal" id="aiModal">
 				<h3>AI 实时讲解设置</h3>
-				<div class="sub">选一个服务商 → 粘贴它的 API Key → 检测连接 → 保存。之后在任意元件详情点「✦ AI 实时讲解」，解剖台会把位号、型号、立创库描述、识别依据、网络线索、引脚与网络、数据手册链接与要点、维修笔记一起发给 AI，立即给出针对这个元件的讲解（回答按元件保存）。API Key 只存在本机浏览器存储里，不会上传到别处。</div>
+				<div class="sub">内置 20+ 家国内外主流大模型服务商预设：选一个服务商 → 粘贴它的 API Key → 检测连接 → 保存。之后在任意元件详情点「✦ AI 实时讲解」，解剖台会把位号、型号、立创库描述、识别依据、网络线索、引脚与网络、数据手册链接与要点、维修笔记一起发给 AI，立即给出针对这个元件的讲解（回答按元件保存）。API Key 只存在本机浏览器存储里，不会上传到别处。</div>
 				<div class="modal-row">
-					<div><label>AI 服务商（自动填好接口地址与模型）</label><select id="aiProvider">
-						<option value="ollama">Ollama 本机模型（免 Key）</option>
-						<option value="deepseek">DeepSeek 深度求索</option>
-						<option value="dashscope">通义千问（阿里云百炼）</option>
-						<option value="moonshot">Kimi（月之暗面）</option>
-						<option value="zhipu">智谱 GLM（BigModel）</option>
-						<option value="siliconflow">硅基流动 SiliconFlow</option>
-						<option value="openai">OpenAI</option>
-						<option value="custom">自定义 OpenAI 兼容接口（中转 / 自建）</option>
-					</select></div>
+					<div><label>AI 服务商（国内 / 国外主流大模型，自动填好接口地址与模型）</label><select id="aiProvider"></select></div>
 					<div><label>模型（下拉选或手填）</label><input id="aiModel" type="text" list="aiModelList" placeholder="例如：deepseek-chat / qwen-plus / qwen3.5:4b" /><datalist id="aiModelList"></datalist></div>
 				</div>
 				<div class="modal-row">
@@ -955,15 +946,51 @@
 		var LS_KEY_AICFG = 'pcb_anatomy_ai_cfg_v1';
 		var aiCfgCache = null;
 		var AI_PROVIDERS = [
-			{ id: 'ollama', short: 'Ollama', label: 'Ollama 本机模型（免 Key）', kind: 'ollama', baseUrl: 'http://127.0.0.1:11434', models: ['qwen3.5:4b'], defaultModel: 'qwen3.5:4b', needKey: false, note: '需本机已安装并运行 Ollama（ollama serve），默认 11434 端口；不需要 API Key。' },
-			{ id: 'deepseek', short: 'DeepSeek', label: 'DeepSeek 深度求索', kind: 'openai', baseUrl: 'https://api.deepseek.com/v1', models: ['deepseek-chat', 'deepseek-reasoner'], defaultModel: 'deepseek-chat', needKey: true, keyUrl: 'https://platform.deepseek.com/api_keys', note: '在 platform.deepseek.com 创建 API Key，粘贴到下方即可实时讲解。' },
-			{ id: 'dashscope', short: '通义千问', label: '通义千问（阿里云百炼 DashScope）', kind: 'openai', baseUrl: 'https://dashscope.aliyuncs.com/compatible-mode/v1', models: ['qwen-plus', 'qwen-turbo', 'qwen-max', 'qwen-long'], defaultModel: 'qwen-plus', needKey: true, keyUrl: 'https://bailian.console.aliyun.com/', note: '在阿里云百炼控制台创建 API Key（sk- 开头）。' },
-			{ id: 'moonshot', short: 'Kimi', label: 'Kimi（月之暗面 Moonshot）', kind: 'openai', baseUrl: 'https://api.moonshot.cn/v1', models: ['moonshot-v1-8k', 'moonshot-v1-32k', 'kimi-latest'], defaultModel: 'moonshot-v1-8k', needKey: true, keyUrl: 'https://platform.moonshot.cn/console/api-keys', note: '在 Moonshot 开放平台创建 API Key。' },
-			{ id: 'zhipu', short: '智谱 GLM', label: '智谱 GLM（BigModel）', kind: 'openai', baseUrl: 'https://open.bigmodel.cn/api/paas/v4', models: ['glm-4-flash', 'glm-4-air', 'glm-4-plus'], defaultModel: 'glm-4-flash', needKey: true, keyUrl: 'https://open.bigmodel.cn/usercenter/apikeys', note: '在智谱开放平台创建 API Key；glm-4-flash 有免费额度。' },
-			{ id: 'siliconflow', short: '硅基流动', label: '硅基流动 SiliconFlow', kind: 'openai', baseUrl: 'https://api.siliconflow.cn/v1', models: ['Qwen/Qwen2.5-7B-Instruct', 'Qwen/Qwen2.5-72B-Instruct', 'deepseek-ai/DeepSeek-V3'], defaultModel: 'Qwen/Qwen2.5-7B-Instruct', needKey: true, keyUrl: 'https://cloud.siliconflow.cn/account/ak', note: '在硅基流动控制台创建 API Key（模型名带斜杠，可直接从下拉选）。' },
-			{ id: 'openai', short: 'OpenAI', label: 'OpenAI', kind: 'openai', baseUrl: 'https://api.openai.com/v1', models: ['gpt-4o-mini', 'gpt-4o', 'gpt-4.1-mini'], defaultModel: 'gpt-4o-mini', needKey: true, keyUrl: 'https://platform.openai.com/api-keys', note: '需要可访问 api.openai.com 的网络环境。' },
-			{ id: 'custom', short: '自定义接口', label: '自定义 OpenAI 兼容接口（中转 / 自建）', kind: 'openai', baseUrl: '', models: [], defaultModel: '', needKey: false, note: '任何 OpenAI 兼容接口：填 Base URL（如 https://xxx/v1，或自建 http://127.0.0.1:8000/v1）与模型名，Key 按需填写。' },
+			// —— 国内主流大模型 ——
+			{ id: 'deepseek', group: 'domestic', short: 'DeepSeek', label: 'DeepSeek 深度求索', kind: 'openai', baseUrl: 'https://api.deepseek.com/v1', models: ['deepseek-chat', 'deepseek-reasoner'], defaultModel: 'deepseek-chat', needKey: true, keyUrl: 'https://platform.deepseek.com/api_keys', note: '在 platform.deepseek.com 创建 API Key，粘贴到下方即可实时讲解。' },
+			{ id: 'dashscope', group: 'domestic', short: '通义千问', label: '通义千问（阿里云百炼 DashScope）', kind: 'openai', baseUrl: 'https://dashscope.aliyuncs.com/compatible-mode/v1', models: ['qwen-plus', 'qwen-turbo', 'qwen-max', 'qwen-long'], defaultModel: 'qwen-plus', needKey: true, keyUrl: 'https://bailian.console.aliyun.com/', note: '在阿里云百炼控制台创建 API Key（sk- 开头）。' },
+			{ id: 'doubao', group: 'domestic', short: '豆包', label: '豆包 / 火山方舟（火山引擎 Ark）', kind: 'openai', baseUrl: 'https://ark.cn-beijing.volces.com/api/v3', models: ['doubao-seed-1-6-250615', 'doubao-1-5-pro-32k-250115', 'doubao-lite-32k-250115'], defaultModel: 'doubao-seed-1-6-250615', needKey: true, keyUrl: 'https://console.volcengine.com/ark', note: '在火山方舟控制台创建 API Key；模型可填控制台里的模型 ID，或自己创建的接入点 ID（ep-…）。' },
+			{ id: 'hunyuan', group: 'domestic', short: '腾讯混元', label: '腾讯混元（Tencent Hunyuan）', kind: 'openai', baseUrl: 'https://api.hunyuan.cloud.tencent.com/v1', models: ['hunyuan-turbos-latest', 'hunyuan-turbo-latest', 'hunyuan-standard', 'hunyuan-lite'], defaultModel: 'hunyuan-turbos-latest', needKey: true, keyUrl: 'https://console.cloud.tencent.com/hunyuan/api-key', note: '在腾讯云混元控制台创建 API Key。' },
+			{ id: 'qianfan', group: 'domestic', short: '文心一言', label: '文心一言 / 百度智能云千帆', kind: 'openai', baseUrl: 'https://qianfan.baidubce.com/v2', models: ['ernie-4.5-turbo-128k', 'ernie-4.0-turbo-8k', 'ernie-speed-128k'], defaultModel: 'ernie-4.5-turbo-128k', needKey: true, keyUrl: 'https://console.bce.baidu.com/iam/#/iam/apikey/list', note: '百度智能云控制台创建 API Key（千帆 v2 接口，OpenAI 兼容）。' },
+			{ id: 'moonshot', group: 'domestic', short: 'Kimi', label: 'Kimi（月之暗面 Moonshot）', kind: 'openai', baseUrl: 'https://api.moonshot.cn/v1', models: ['moonshot-v1-8k', 'moonshot-v1-32k', 'kimi-latest'], defaultModel: 'moonshot-v1-8k', needKey: true, keyUrl: 'https://platform.moonshot.cn/console/api-keys', note: '在 Moonshot 开放平台创建 API Key。' },
+			{ id: 'zhipu', group: 'domestic', short: '智谱 GLM', label: '智谱 GLM（BigModel）', kind: 'openai', baseUrl: 'https://open.bigmodel.cn/api/paas/v4', models: ['glm-4-flash', 'glm-4-air', 'glm-4-plus'], defaultModel: 'glm-4-flash', needKey: true, keyUrl: 'https://open.bigmodel.cn/usercenter/apikeys', note: '在智谱开放平台创建 API Key；glm-4-flash 有免费额度。' },
+			{ id: 'minimax', group: 'domestic', short: 'MiniMax', label: 'MiniMax 海螺', kind: 'openai', baseUrl: 'https://api.minimaxi.com/v1', models: ['MiniMax-M2', 'MiniMax-Text-01', 'abab6.5s-chat'], defaultModel: 'MiniMax-M2', needKey: true, keyUrl: 'https://platform.minimaxi.com/user-center/basic-information/interface-key', note: 'MiniMax 开放平台创建接口密钥（国内站 api.minimaxi.com；国际站可把地址改为 api.minimax.io/v1）。' },
+			{ id: 'spark', group: 'domestic', short: '讯飞星火', label: '讯飞星火（Spark）', kind: 'openai', baseUrl: 'https://spark-api-open.xf-yun.com/v1', models: ['4.0Ultra', 'generalv3.5', 'max-32k', 'lite'], defaultModel: 'generalv3.5', needKey: true, keyUrl: 'https://console.xfyun.cn/services/bmx1a', note: '讯飞开放平台星火控制台获取 HTTP 鉴权的 APIPassword（或 APIKey:APISecret 形式），粘贴到下方。' },
+			{ id: 'stepfun', group: 'domestic', short: '阶跃星辰', label: '阶跃星辰 StepFun', kind: 'openai', baseUrl: 'https://api.stepfun.com/v1', models: ['step-2-16k', 'step-1-8k', 'step-1-flash'], defaultModel: 'step-2-16k', needKey: true, keyUrl: 'https://platform.stepfun.com/interface-key', note: '在阶跃星辰开放平台创建 API Key。' },
+			{ id: 'yi', group: 'domestic', short: '零一万物', label: '零一万物 Yi（Lingyiwanwu）', kind: 'openai', baseUrl: 'https://api.lingyiwanwu.com/v1', models: ['yi-lightning', 'yi-large', 'yi-medium'], defaultModel: 'yi-lightning', needKey: true, keyUrl: 'https://platform.lingyiwanwu.com/apikeys', note: '在零一万物开放平台创建 API Key。' },
+			{ id: 'baichuan', group: 'domestic', short: '百川', label: '百川智能 Baichuan', kind: 'openai', baseUrl: 'https://api.baichuan-ai.com/v1', models: ['Baichuan4', 'Baichuan3-Turbo'], defaultModel: 'Baichuan4', needKey: true, keyUrl: 'https://platform.baichuan-ai.com/console/apikey', note: '在百川智能开放平台创建 API Key。' },
+			{ id: 'siliconflow', group: 'domestic', short: '硅基流动', label: '硅基流动 SiliconFlow（聚合）', kind: 'openai', baseUrl: 'https://api.siliconflow.cn/v1', models: ['Qwen/Qwen2.5-7B-Instruct', 'Qwen/Qwen2.5-72B-Instruct', 'deepseek-ai/DeepSeek-V3'], defaultModel: 'Qwen/Qwen2.5-7B-Instruct', needKey: true, keyUrl: 'https://cloud.siliconflow.cn/account/ak', note: '在硅基流动控制台创建 API Key（模型名带斜杠，可直接从下拉选）。' },
+			// —— 国外主流大模型 ——
+			{ id: 'openai', group: 'international', short: 'OpenAI', label: 'OpenAI（GPT）', kind: 'openai', baseUrl: 'https://api.openai.com/v1', models: ['gpt-4o-mini', 'gpt-4o', 'gpt-4.1-mini'], defaultModel: 'gpt-4o-mini', needKey: true, keyUrl: 'https://platform.openai.com/api-keys', note: '需要可访问 api.openai.com 的网络环境。' },
+			{ id: 'anthropic', group: 'international', short: 'Claude', label: 'Anthropic Claude', kind: 'openai', baseUrl: 'https://api.anthropic.com/v1', models: ['claude-sonnet-4-5', 'claude-haiku-4-5', 'claude-opus-4-1', 'claude-3-5-sonnet-latest'], defaultModel: 'claude-sonnet-4-5', needKey: true, keyUrl: 'https://console.anthropic.com/settings/keys', note: '使用 Anthropic 的 OpenAI 兼容接口（/v1/chat/completions），需要可访问 api.anthropic.com 的网络环境。' },
+			{ id: 'gemini', group: 'international', short: 'Gemini', label: 'Google Gemini', kind: 'openai', baseUrl: 'https://generativelanguage.googleapis.com/v1beta/openai', models: ['gemini-2.5-pro', 'gemini-2.5-flash', 'gemini-2.0-flash'], defaultModel: 'gemini-2.5-flash', needKey: true, keyUrl: 'https://aistudio.google.com/apikey', note: '在 Google AI Studio 创建 API Key，走 Gemini 的 OpenAI 兼容接口（/v1beta/openai）。' },
+			{ id: 'xai', group: 'international', short: 'Grok', label: 'xAI Grok', kind: 'openai', baseUrl: 'https://api.x.ai/v1', models: ['grok-4', 'grok-3', 'grok-3-mini'], defaultModel: 'grok-4', needKey: true, keyUrl: 'https://console.x.ai/', note: '在 xAI 控制台创建 API Key。' },
+			{ id: 'mistral', group: 'international', short: 'Mistral', label: 'Mistral AI', kind: 'openai', baseUrl: 'https://api.mistral.ai/v1', models: ['mistral-large-latest', 'mistral-small-latest', 'codestral-latest'], defaultModel: 'mistral-large-latest', needKey: true, keyUrl: 'https://console.mistral.ai/api-keys', note: '在 Mistral 控制台创建 API Key。' },
+			{ id: 'groq', group: 'international', short: 'Groq', label: 'Groq（超快推理）', kind: 'openai', baseUrl: 'https://api.groq.com/openai/v1', models: ['llama-3.3-70b-versatile', 'llama-3.1-8b-instant', 'qwen/qwen3-32b'], defaultModel: 'llama-3.3-70b-versatile', needKey: true, keyUrl: 'https://console.groq.com/keys', note: '在 Groq Console 创建 API Key。' },
+			{ id: 'openrouter', group: 'international', short: 'OpenRouter', label: 'OpenRouter（一个 Key 用多家模型）', kind: 'openai', baseUrl: 'https://openrouter.ai/api/v1', models: ['openai/gpt-4o-mini', 'anthropic/claude-sonnet-4', 'google/gemini-2.5-flash', 'deepseek/deepseek-chat'], defaultModel: 'openai/gpt-4o-mini', needKey: true, keyUrl: 'https://openrouter.ai/keys', note: '一个 Key 可调用 OpenAI / Anthropic / Google / DeepSeek 等多家模型（模型名带厂商前缀）。' },
+			{ id: 'together', group: 'international', short: 'Together', label: 'Together AI', kind: 'openai', baseUrl: 'https://api.together.xyz/v1', models: ['meta-llama/Llama-3.3-70B-Instruct-Turbo', 'deepseek-ai/DeepSeek-V3'], defaultModel: 'meta-llama/Llama-3.3-70B-Instruct-Turbo', needKey: true, keyUrl: 'https://api.together.ai/settings/api-keys', note: '在 Together AI 控制台创建 API Key。' },
+			// —— 本地 / 自定义 ——
+			{ id: 'ollama', group: 'local', short: 'Ollama', label: 'Ollama 本机模型（免 Key）', kind: 'ollama', baseUrl: 'http://127.0.0.1:11434', models: ['qwen3.5:4b'], defaultModel: 'qwen3.5:4b', needKey: false, note: '需本机已安装并运行 Ollama（ollama serve），默认 11434 端口；不需要 API Key。' },
+			{ id: 'custom', group: 'local', short: '自定义接口', label: '自定义 OpenAI 兼容接口（中转 / 自建）', kind: 'openai', baseUrl: '', models: [], defaultModel: '', needKey: false, note: '任何 OpenAI 兼容接口：填 Base URL（如 https://xxx/v1，或自建 http://127.0.0.1:8000/v1）与模型名，Key 按需填写。' },
 		];
+		function populateAiProviderSelect() {
+			var sel = $('aiProvider');
+			if (!sel || sel.getAttribute('data-ready') === '1') return;
+			var groups = [{ id: 'domestic', label: '国内主流大模型' }, { id: 'international', label: '国外主流大模型' }, { id: 'local', label: '本地 / 自定义' }];
+			for (var g = 0; g < groups.length; g++) {
+				var og = document.createElement('optgroup');
+				og.label = groups[g].label;
+				for (var i = 0; i < AI_PROVIDERS.length; i++) {
+					if (AI_PROVIDERS[i].group !== groups[g].id) continue;
+					var op = document.createElement('option');
+					op.value = AI_PROVIDERS[i].id;
+					op.textContent = AI_PROVIDERS[i].label;
+					og.appendChild(op);
+				}
+				sel.appendChild(og);
+			}
+			sel.setAttribute('data-ready', '1');
+		}
 		function providerOf(id) {
 			for (var i = 0; i < AI_PROVIDERS.length; i++) if (AI_PROVIDERS[i].id === id) return AI_PROVIDERS[i];
 			return AI_PROVIDERS[0];
@@ -973,6 +1000,21 @@
 			var b = String((o && o.baseUrl) || '').toLowerCase();
 			if (b.indexOf('deepseek') >= 0) return 'deepseek';
 			if (b.indexOf('dashscope') >= 0) return 'dashscope';
+			if (b.indexOf('volces.com') >= 0 || b.indexOf('ark.cn') >= 0) return 'doubao';
+			if (b.indexOf('hunyuan') >= 0) return 'hunyuan';
+			if (b.indexOf('baidubce') >= 0 || b.indexOf('qianfan') >= 0) return 'qianfan';
+			if (b.indexOf('minimax') >= 0) return 'minimax';
+			if (b.indexOf('xf-yun') >= 0) return 'spark';
+			if (b.indexOf('stepfun') >= 0) return 'stepfun';
+			if (b.indexOf('lingyiwanwu') >= 0) return 'yi';
+			if (b.indexOf('baichuan') >= 0) return 'baichuan';
+			if (b.indexOf('anthropic') >= 0) return 'anthropic';
+			if (b.indexOf('generativelanguage') >= 0) return 'gemini';
+			if (b.indexOf('api.x.ai') >= 0) return 'xai';
+			if (b.indexOf('mistral') >= 0) return 'mistral';
+			if (b.indexOf('groq') >= 0) return 'groq';
+			if (b.indexOf('openrouter') >= 0) return 'openrouter';
+			if (b.indexOf('together') >= 0) return 'together';
 			if (b.indexOf('moonshot') >= 0 || b.indexOf('kimi') >= 0) return 'moonshot';
 			if (b.indexOf('bigmodel') >= 0) return 'zhipu';
 			if (b.indexOf('siliconflow') >= 0) return 'siliconflow';
@@ -1039,6 +1081,7 @@
 		}
 		function openAiModal() {
 			var cfg = loadAiCfg();
+			populateAiProviderSelect();
 			$('aiProvider').value = cfg.provider;
 			applyAiProviderToModal(cfg.provider, true);
 			$('aiTimeout').value = cfg.timeoutMs || 60000;
@@ -1122,11 +1165,15 @@
 		}
 		function chatCompletionsUrl(base) {
 			base = String(base || '').replace(/\/+$/, '');
-			return /\/v\d+[a-z]*$/.test(base) ? (base + '/chat/completions') : (base + '/v1/chat/completions');
+			if (/\/chat\/completions$/.test(base)) return base;
+			if (/\/v\d+[a-z]*$/.test(base) || /\/openai$/.test(base)) return base + '/chat/completions';
+			return base + '/v1/chat/completions';
 		}
 		function modelsUrl(base) {
 			base = String(base || '').replace(/\/+$/, '');
-			return /\/v\d+[a-z]*$/.test(base) ? (base + '/models') : (base + '/v1/models');
+			if (/\/models$/.test(base)) return base;
+			if (/\/v\d+[a-z]*$/.test(base) || /\/openai$/.test(base)) return base + '/models';
+			return base + '/v1/models';
 		}
 		async function probeAi() {
 			var cfg = readAiModal();

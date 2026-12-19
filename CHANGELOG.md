@@ -1,5 +1,17 @@
 # 更新记录
 
+## 1.4.0（2026-12-19）
+
+大模型服务商补全：国内国外最流行的一起上（共 23 个预设，按分组下拉选择）：
+
+- **国内主流 13 家**：DeepSeek、通义千问（阿里云百炼）、豆包 / 火山方舟（Ark）、腾讯混元、文心一言 / 百度智能云千帆、Kimi（月之暗面）、智谱 GLM、MiniMax 海螺、讯飞星火、阶跃星辰 StepFun、零一万物 Yi、百川智能、硅基流动 SiliconFlow（聚合）。
+- **国外主流 8 家**：OpenAI（GPT）、Anthropic Claude、Google Gemini、xAI Grok、Mistral AI、Groq、OpenRouter（一个 Key 用多家模型）、Together AI。
+- **本地 / 自定义 2 个**：Ollama 本机模型（免 Key）、自定义 OpenAI 兼容接口（中转 / 自建）。
+- 服务商下拉改用 `optgroup` 分组（国内主流大模型 / 国外主流大模型 / 本地 / 自定义），由 `AI_PROVIDERS` 单一数据源自动生成；每个服务商带默认模型候选（可下拉选或手填）、API Key 获取地址与说明。
+- 接口 URL 兼容增强：`chatCompletionsUrl` / `modelsUrl` 支持以 `/openai` 结尾的 Base URL（Google Gemini 的 OpenAI 兼容接口 `/v1beta/openai` 不再被误拼成 `/v1/chat/completions`），也支持直接填完整 `/chat/completions` 或 `/models` 地址；旧配置按域名自动识别服务商（新增火山方舟、混元、千帆、MiniMax、讯飞、阶跃、零一万物、百川、Anthropic、Gemini、xAI、Mistral、Groq、OpenRouter、Together）。
+- 新增 T27，`npm test` 27/27 通过，`npx eslint` 0 错误、`npx tsc --noEmit` 0 错误；离线演示页用无头浏览器 + 模拟服务验证：下拉 23 项分 3 组、豆包/Claude/Gemini/Grok/千帆/OpenRouter/Groq 预填正确、Gemini `/v1beta/openai/models` 与 `/v1beta/openai/chat/completions` 探测与实时讲解往返成功、无脚本异常。
+- 构建产物 `build/dist/pcb-anatomy_v1.4.0.eext`（同一版本号在 EDA 里重复导入不会刷新，装新版请确认版本号为 1.4.0）。
+
 ## 1.3.0（2026-12-19）
 
 给别人也能直接用：内置 AI 服务商预设，选服务商 + 粘贴 API Key 即可实时讲解：

@@ -847,6 +847,51 @@ test('T26 v1.3.0：AI 服务商预设（别人只需选服务商 + 粘贴 API Ke
 	}
 	// 4) 文档与版本
 	const ext = JSON.parse(fs.readFileSync(new URL('../extension.json', import.meta.url), 'utf8'));
-	assert.equal(ext.version, '1.3.0');
+	assert.ok(/^1\.\d+\.\d+$/.test(ext.version) && Number(ext.version.split('.')[1]) >= 3, '版本应不小于 1.3');
 	assert.ok(/API Key/.test(ext.description), '扩展描述应说明填 API Key 即可用 AI');
+});
+
+test('T27 v1.4.0：国内外主流大模型服务商全覆盖（国内 13 + 国外 8 + 本地/自定义 2）', () => {
+	const tpl = fs.readFileSync(new URL('../src/iframe-template.html', import.meta.url), 'utf8');
+	// 国内主流
+	for (const [id, base] of [
+		['deepseek', 'https://api.deepseek.com/v1'],
+		['dashscope', 'https://dashscope.aliyuncs.com/compatible-mode/v1'],
+		['doubao', 'https://ark.cn-beijing.volces.com/api/v3'],
+		['hunyuan', 'https://api.hunyuan.cloud.tencent.com/v1'],
+		['qianfan', 'https://qianfan.baidubce.com/v2'],
+		['moonshot', 'https://api.moonshot.cn/v1'],
+		['zhipu', 'https://open.bigmodel.cn/api/paas/v4'],
+		['minimax', 'https://api.minimaxi.com/v1'],
+		['spark', 'https://spark-api-open.xf-yun.com/v1'],
+		['stepfun', 'https://api.stepfun.com/v1'],
+		['yi', 'https://api.lingyiwanwu.com/v1'],
+		['baichuan', 'https://api.baichuan-ai.com/v1'],
+		['siliconflow', 'https://api.siliconflow.cn/v1'],
+	]) {
+		assert.ok(tpl.includes(`id: '${id}',`), `缺少国内服务商 ${id}`);
+		assert.ok(tpl.includes(base), `${id} 的 Base URL 不对`);
+	}
+	// 国外主流
+	for (const [id, base] of [
+		['openai', 'https://api.openai.com/v1'],
+		['anthropic', 'https://api.anthropic.com/v1'],
+		['gemini', 'https://generativelanguage.googleapis.com/v1beta/openai'],
+		['xai', 'https://api.x.ai/v1'],
+		['mistral', 'https://api.mistral.ai/v1'],
+		['groq', 'https://api.groq.com/openai/v1'],
+		['openrouter', 'https://openrouter.ai/api/v1'],
+		['together', 'https://api.together.xyz/v1'],
+	]) {
+		assert.ok(tpl.includes(`id: '${id}',`), `缺少国外服务商 ${id}`);
+		assert.ok(tpl.includes(base), `${id} 的 Base URL 不对`);
+	}
+	assert.ok(tpl.includes('id: \'ollama\',') && tpl.includes('id: \'custom\','), '应保留 Ollama 与自定义接口');
+	// 分组下拉与 URL 兼容（Gemini /openai 结尾、Claude /v1 等）
+	for (const kw of ['populateAiProviderSelect', '国内主流大模型', '国外主流大模型', '本地 / 自定义', 'optgroup', '/\\/openai$/', 'chatCompletionsUrl', 'modelsUrl', 'if (b.indexOf(\'volces.com\') >= 0', 'if (b.indexOf(\'anthropic\') >= 0', 'if (b.indexOf(\'openrouter\') >= 0']) {
+		assert.ok(tpl.includes(kw), `模板应包含 ${kw}`);
+	}
+	// 版本
+	const ext = JSON.parse(fs.readFileSync(new URL('../extension.json', import.meta.url), 'utf8'));
+	assert.equal(ext.version, '1.4.0');
 });
