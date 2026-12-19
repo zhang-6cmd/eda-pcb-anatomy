@@ -893,7 +893,7 @@ test('T27 v1.4.0：国内外主流大模型服务商全覆盖（国内 13 + 国�
 	}
 	// 版本
 	const ext = JSON.parse(fs.readFileSync(new URL('../extension.json', import.meta.url), 'utf8'));
-	assert.equal(ext.version, '1.15.1');
+	assert.equal(ext.version, '1.16.0');
 });
 
 test('T28 v1.5.0：选中元件后按实际走线连接（顶层红 / 底层蓝）并只显示相连引脚', () => {
@@ -957,7 +957,7 @@ test('T29 v1.6.0：丝印针脚名/网络名压在走线之上，走线可单独
 	assert.ok(clickBody.includes('hitTestRoute') && clickBody.includes('if (thit) { selectRoute(thit.tr); return; }'), '点击走线应优先单选走线');
 	// 版本
 	const ext = JSON.parse(fs.readFileSync(new URL('../extension.json', import.meta.url), 'utf8'));
-	assert.equal(ext.version, '1.15.1');
+	assert.equal(ext.version, '1.16.0');
 });
 
 test('T30 v1.7.0：点击走线高亮整条网络，按对应层色更亮更艳（不变白），其余走线变淡', () => {
@@ -980,7 +980,7 @@ test('T30 v1.7.0：点击走线高亮整条网络，按对应层色更亮更艳�
 	assert.ok(fnBody.includes('lw + 4.2') && fnBody.includes('lw2 + 1.4'), '整条线应加粗并带窄幅同色提亮边');
 	// 版本
 	const ext = JSON.parse(fs.readFileSync(new URL('../extension.json', import.meta.url), 'utf8'));
-	assert.equal(ext.version, '1.15.1');
+	assert.equal(ext.version, '1.16.0');
 });
 
 test('T31 v1.8.0：走线信息框覆盖整个窗口可任意拖动，不局限在 PCB 画布内', () => {
@@ -1009,13 +1009,13 @@ test('T31 v1.8.0：走线信息框覆盖整个窗口可任意拖动，不局限�
 	assert.ok(tpl.slice(drawStart, drawEnd).includes('syncRouteTip();'), 'draw() 应同步 DOM 浮框');
 	// 版本
 	const ext = JSON.parse(fs.readFileSync(new URL('../extension.json', import.meta.url), 'utf8'));
-	assert.equal(ext.version, '1.15.1');
+	assert.equal(ext.version, '1.16.0');
 });
 
 test('T32 v1.9.0：原理图页可用——读取网表/导线，把同网络相连的元件用直线连接', () => {
 	const tpl = fs.readFileSync(path.join(root, 'src/iframe-template.html'), 'utf-8');
 	const ext = JSON.parse(fs.readFileSync(new URL('../extension.json', import.meta.url), 'utf8'));
-	assert.equal(ext.version, '1.15.1');
+	assert.equal(ext.version, '1.16.0');
 	// 原理图菜单入口 + 分类
 	assert.ok(Array.isArray(ext.headerMenus.schematic) && ext.headerMenus.schematic.length > 0, 'extension.json 应声明 sch 顶部菜单');
 	const schMenu = ext.headerMenus.schematic[0].menuItems.map(x => x.registerFn);
@@ -1082,7 +1082,7 @@ test('T32 v1.9.0：原理图页可用——读取网表/导线，把同网络相
 
 test('T33 v1.10.0：独立窗口（脱离 EDA 窗口弹出）、菜单入口修正（schematic/快捷键）与借用 EDA 接口实时联动', () => {
 	const cfg = JSON.parse(fs.readFileSync(path.join(root, 'extension.json'), 'utf-8'));
-	assert.equal(cfg.version, '1.15.1');
+	assert.equal(cfg.version, '1.16.0');
 	// 1) 菜单：每个页面环境都声明「解剖台」，且修复原理图环境键名（schematic，不再使用已弃用的 sch）
 	const envs = ['home', 'blank', 'schematic', 'symbol', 'pcb', 'footprint', 'pcbView', 'panel', 'panelView'];
 	for (const env of envs) {
@@ -1141,7 +1141,7 @@ test('T35 v1.11.0：板图工业级 PCB 视觉重做（哑光阻焊/金属焊盘
 test('T36 v1.12.0：板框恢复旧深蓝底 + 淡蓝透明底层/淡红透明表层（透明度可调）+ 过孔等线白点 + 中间层各自颜色', () => {
 	const tpl = fs.readFileSync(path.join(root, 'src/iframe-template.html'), 'utf-8');
 	const ext = JSON.parse(fs.readFileSync(new URL('../extension.json', import.meta.url), 'utf8'));
-	assert.equal(ext.version, '1.15.1');
+	assert.equal(ext.version, '1.16.0');
 	// 1) 板框恢复之前的深蓝底 + 青色描边 + 100mil 点阵；v1.11 的绿色阻焊板色已移除
 	for (const kw of ['rgba(12, 46, 82, 0.55)', 'rgba(8, 30, 58, 0.38)', 'rgba(10, 40, 76, 0.5)', 'rgba(56, 242, 255, 0.85)', 'rgba(56, 242, 255, 0.12)'])
 		assert.ok(tpl.includes(kw), `模板应恢复旧板框要素：${kw}`);
@@ -1169,7 +1169,7 @@ test('T36 v1.12.0：板框恢复旧深蓝底 + 淡蓝透明底层/淡红透明�
 test('T37 v1.13.0：走线写实化——去霓虹模糊/细线清晰暗边，原理图模式隐藏图层控制条', () => {
 	const tpl = fs.readFileSync(path.join(root, 'src/iframe-template.html'), 'utf-8');
 	const ext = JSON.parse(fs.readFileSync(new URL('../extension.json', import.meta.url), 'utf8'));
-	assert.equal(ext.version, '1.15.1');
+	assert.equal(ext.version, '1.16.0');
 	// 线宽：原理图细而清晰，PCB 按 mil×缩放并收紧上下限
 	for (const kw of ['function trackDrawWidth', 'if (tr && tr.lk === \'sch\') return clamp(1.5 + num(s, 0) * 1.1, 1.5, 2.2)', 'clamp(num(tr && tr.w, 8) * num(s, 0), 1.5, 5.2)'])
 		assert.ok(tpl.includes(kw), `应包含写实线宽逻辑：${kw}`);
@@ -1197,17 +1197,17 @@ test('T37 v1.13.0：走线写实化——去霓虹模糊/细线清晰暗边，�
 	assert.ok(tpl.includes('state.schematicMode = !!res.schematic;\n\t\t\t\tsyncLayerCtl();'), '读取原理图后应隐藏图层控制条');
 });
 
-test('T38 v1.15.1：立体视角为画布内真 3D 渲染（板厚 + 元件立体盒体 + 分层铜箔 + 屏幕空间拾取）', () => {
+test('T38 v1.16.0：立体视角为画布内真 3D 渲染（真实元件封装外观 + 写实比例 + 板厚 + 分层铜箔 + 屏幕空间拾取）', () => {
 	const tpl = fs.readFileSync(path.join(root, 'src/iframe-template.html'), 'utf-8');
 	const ext = JSON.parse(fs.readFileSync(new URL('../extension.json', import.meta.url), 'utf8'));
-	assert.equal(ext.version, '1.15.1');
+	assert.equal(ext.version, '1.16.0');
 	// 1) 不再用 CSS 平面变换假立体：移除旧 CSS transform 方案，改为画布内 3D 投影渲染
 	assert.ok(!tpl.includes('isoTransformCss'), '旧的 CSS transform 平面倾斜方案应移除');
 	assert.ok(!tpl.includes('canvas.style.transform = state.iso'), '画布不应再整体套 CSS 3D 变换');
-	for (const kw of ['isoRx: 32', 'isoRy: -11', 'var ISO_PERSP = 1600', 'var ISO_ZEXAG = 2.4', 'var ISO_BOARD_T = 63', 'var ISO_HEIGHT =', 'var ISO_BODY_COLOR =', 'function isoActive()', 'function isoProj(wx, wy, zmil)', 'function isoUnproject(clientX, clientY, zmil)', 'function drawIso3D()', 'function isoShade(hex, f)', 'function isoConvexHull(pts)', 'function pointInPoly(px, py, poly)', 'function isoBoardOutline()', 'function isoPickAt(sx, sy)'])
+	for (const kw of ['isoRx: 32', 'isoRy: -11', 'var ISO_PERSP = 1600', 'var ISO_ZEXAG = 1.9', 'var ISO_BOARD_T = 63', 'var ISO_HEIGHT =', 'var ISO_BODY_COLOR =', 'function isoActive()', 'function isoProj(wx, wy, zmil)', 'function isoUnproject(clientX, clientY, zmil)', 'function drawIso3D()', 'function isoShade(hex, f)', 'function isoConvexHull(pts)', 'function pointInPoly(px, py, poly)', 'function isoBoardOutline()', 'function isoPickAt(sx, sy)'])
 		assert.ok(tpl.includes(kw), `应包含真 3D 渲染能力：${kw}`);
 	// 2) 3D 几何：板厚侧壁、板面、立体元件盒体（侧面按深度排序 + 受光顶面）、分层走线、过孔、丝印
-	for (const kw of ['function drawBoardFace(z, alpha)', 'function drawBoardSide()', 'function drawCompBox(c, isVisibleSide)', 'function drawCompsPass(side, visible)', 'function drawOneTrack(tr, z, pickable)', 'function drawTracksByKind(lk)', 'function drawInnerTracks(asc)', 'function drawVias(zSurf)', 'function drawSilk(side)', 'function drawPlaneText(text, wx, wy, z, px, fill)', 'isoPolyPath(qf.pts)', 'isoShade(baseCol, qf.shade)', 'isoShade(baseCol, kind === \'cap\' ? 1.08 : 1.3)', 'isoConvexHull(qBase.concat(qOut))', 'drawCompsPass(\'bottom\', false)', 'drawCompsPass(\'top\', true)', 'drawInnerTracks(true)', 'drawInnerTracks(false)', 'drawVias(hs + 2.4)', 'drawVias(-hs - 2.4)', 'drawSilk(\'top\')', 'drawSilk(\'bottom\')'])
+	for (const kw of ['function drawBoardFace(z, alpha)', 'function drawBoardSide()', 'function drawCompBox(c, isVisibleSide)', 'function drawCompsPass(side, visible)', 'function drawOneTrack(tr, z, pickable)', 'function drawTracksByKind(lk)', 'function drawInnerTracks(asc)', 'function drawVias(zSurf)', 'function drawSilk(side)', 'function drawPlaneText(text, wx, wy, z, px, fill)', 'isoPolyPath(qf.pts)', 'isoShade(baseCol, qf.shade)', 'var capCol = \'#c8ced6\';', 'isoConvexHull(mainPrism.qBase.concat(mainPrism.qOut))', 'drawCompsPass(\'bottom\', false)', 'drawCompsPass(\'top\', true)', 'drawInnerTracks(true)', 'drawInnerTracks(false)', 'drawVias(hs + 2.4)', 'drawVias(-hs - 2.4)', 'drawSilk(\'top\')', 'drawSilk(\'bottom\')'])
 		assert.ok(tpl.includes(kw), `应包含 3D 几何绘制：${kw}`);
 	// 3) draw() 在立体视角下走 3D 渲染分支
 	assert.ok(tpl.includes('if (isoActive()) { drawIso3D(); return; }'), 'draw() 应分发到 drawIso3D');
@@ -1228,4 +1228,25 @@ test('T38 v1.15.1：立体视角为画布内真 3D 渲染（板厚 + 元件立�
 	// 6) 按钮提示与双击复位
 	for (const kw of ['真实 3D 板厚与元件立体封装', '按住画布拖动 = 绕中心 360° 旋转 / 俯仰翻转', 'if (isoActive()) { state.isoRx = 32; state.isoRy = -11; }'])
 		assert.ok(tpl.includes(kw), `应包含 3D 立体视角提示与复位：${kw}`);
+	// 7) v1.16.0 真实电子元器件外观：统一立体基元 + 按封装区分的写实模型 + 写实高度比例
+	for (const kw of [
+		'function isoPrism(',
+		'function isoDisc(',
+		'function isoPost(',
+		'var capCol = \'#c8ced6\';',
+		'// 贴片阻容感 / 二极管 / LED：低矮芯片 + 两端金属电极 + 顶面标记',
+		'kind === \'led\'',
+		'kind === \'diode\'',
+		'kind === \'crystal\' || kind === \'usbc\' || kind === \'testpoint\'',
+		'if (kind === \'header\')',
+		'isoPost(hp0.x, hp0.y',
+		'\'#d9b25c\'',
+		'if (kind === \'terminal\')',
+		'if (kind === \'switch\')',
+		'if (kind === \'buzzer\')',
+		'if (kind === \'barrel\')',
+		'if (isSchMode) hMil = Math.max(9, Math.min(hMil, Math.min(ins.bw, ins.bh) * 0.55));',
+		'var ISO_HEIGHT = { qfp: 50, sop: 60, sot23: 38, sot223: 55, res: 20, cap: 22',
+		'var ISO_ZEXAG = 1.9;',
+	]) assert.ok(tpl.includes(kw), `应包含真实元件外观与写实比例：${kw}`);
 });

@@ -2441,10 +2441,10 @@
 
 // ── 立体视角：真 3D 画布渲染（板厚 + 元件立体封装 + 分层铜箔 + 轨道旋转） ──
 		var ISO_PERSP = 1600;
-		var ISO_ZEXAG = 2.4;
+		var ISO_ZEXAG = 1.9;
 		var ISO_BOARD_T = 63; // 1.6mm 板厚（mil）
-		var ISO_HEIGHT = { qfp: 55, sop: 65, sot23: 45, sot223: 65, res: 32, cap: 32, chip: 32, ind: 40, diode: 45, led: 45, crystal: 40, usbc: 115, header: 250, terminal: 330, barrel: 200, switch: 130, buzzer: 280, fuse: 55, testpoint: 18, ic: 70 };
-		var ISO_BODY_COLOR = { qfp: '#1b1f25', sop: '#1b1f25', sot23: '#1b1f25', sot223: '#1b1f25', ic: '#1b1f25', res: '#202329', cap: '#b78650', chip: '#25282e', ind: '#2b2e35', diode: '#22252b', led: '#a9c2d0', crystal: '#a7afb8', usbc: '#a7afb8', header: '#181b1f', terminal: '#1f6b46', barrel: '#16181b', switch: '#23272e', buzzer: '#17191c', fuse: '#c9a227', testpoint: '#d4af37' };
+		var ISO_HEIGHT = { qfp: 50, sop: 60, sot23: 38, sot223: 55, res: 20, cap: 22, chip: 20, ind: 24, diode: 22, led: 22, crystal: 30, usbc: 108, header: 85, terminal: 280, barrel: 190, switch: 90, buzzer: 240, fuse: 22, testpoint: 10, ic: 45 };
+		var ISO_BODY_COLOR = { qfp: '#1b1f25', sop: '#1b1f25', sot23: '#1b1f25', sot223: '#1b1f25', ic: '#1b1f25', res: '#1c1e22', cap: '#b07a46', chip: '#26292e', ind: '#3a3d42', diode: '#1e2024', led: '#d8c27a', crystal: '#b0b7c0', usbc: '#b8c0c8', header: '#15171a', terminal: '#1f7a4d', barrel: '#141619', switch: '#22262c', buzzer: '#16181c', fuse: '#d5cfc2', testpoint: '#d4af37' };
 		function isoActive() { return !!state.iso; }
 		function isoInnerLayerKeys() {
 			var seen = {}, keys = [];
@@ -2798,66 +2798,20 @@
 					drawPlaneText(txt, b.x, b.y + b.h + 10, z, 9.5, col);
 				}
 			}
-			function drawCompBox(c, isVisibleSide) {
-				var b = c.bbox;
-				var side = layerSideOf(c);
-				var isSel = !!(selected && selected.id === c.id);
-				var isHover = state.hoverId === c.id;
-				var isConnComp = !!(conn && selected && c.id !== selected.id && connCompIds[String(c.id)]);
-				var kind = _pkgKind(c);
-				var ins = _bodyInset(kind, b.w, b.h);
-				var bx0 = b.x + ins.dx, by0 = b.y + ins.dy, bx1 = bx0 + ins.bw, by1 = by0 + ins.bh;
-				if (kind === 'res' || kind === 'cap' || kind === 'ind' || kind === 'chip' || kind === 'diode' || kind === 'led' || kind === 'fuse') {
-					bx0 = b.x + b.w * 0.12; bx1 = b.x + b.w * 0.88;
-					by0 = b.y + b.h * 0.12; by1 = b.y + b.h * 0.88;
-				}
-				var hMil = ISO_HEIGHT[kind] || 55;
-				var sign = side === 'top' ? 1 : -1;
-				var zBase = side === 'top' ? hs + 1.5 : -hs - 1.5;
-				var zOut = zBase + sign * hMil;
-				var baseCol = ISO_BODY_COLOR[kind] || '#22262c';
-				var dim = isVisibleSide ? 1 : 0.42;
-				// 引脚 / 焊盘（贴在板面）
-				var pins = c.pins || [];
-				if (isVisibleSide) {
-					var cxw = (bx0 + bx1) / 2, cyw = (by0 + by1) / 2;
-					ctx.save();
-					ctx.lineCap = 'round';
-					for (var pi = 0; pi < pins.length; pi++) {
-						var p = pins[pi];
-						if (typeof p.x !== 'number' || typeof p.y !== 'number') continue;
-						var pq = isoProj(p.x, p.y, zBase);
-						var pr = clamp(16 * s * pq.f, 1.2, 3.0);
-						var ddx = p.x - cxw, ddy = p.y - cyw;
-						var txk = ddx !== 0 ? (ins.bw / 2 + (b.w - ins.bw) * 0.22) / Math.abs(ddx) : Infinity;
-						var tyk = ddy !== 0 ? (ins.bh / 2 + (b.h - ins.bh) * 0.22) / Math.abs(ddy) : Infinity;
-						var tk = Math.min(txk, tyk);
-						if (isFinite(tk)) {
-							var eq = isoProj(cxw + ddx * tk, cyw + ddy * tk, zBase);
-							ctx.strokeStyle = 'rgba(196, 204, 214, ' + (conn && !isSel && !isConnComp ? 0.55 : 0.9) + ')';
-							ctx.lineWidth = clamp(10 * s * pq.f, 1.1, 2.2);
-							ctx.beginPath(); ctx.moveTo(eq.x, eq.y); ctx.lineTo(pq.x, pq.y); ctx.stroke();
-						}
-						ctx.beginPath(); ctx.arc(pq.x, pq.y, pr, 0, Math.PI * 2);
-						ctx.fillStyle = 'rgba(216, 181, 106, 0.95)'; ctx.fill();
-						ctx.strokeStyle = 'rgba(30, 20, 6, 0.6)'; ctx.lineWidth = 0.6; ctx.stroke();
-					}
-					ctx.restore();
-				}
-				var cornersW = [[bx0, by0], [bx1, by0], [bx1, by1], [bx0, by1]];
+			function isoPrism(x0, y0, x1, y1, zBase, zOut, baseCol, opt) {
+				opt = opt || {};
+				var cornersW = [[x0, y0], [x1, y0], [x1, y1], [x0, y1]];
 				var qBase = [], qOut = [];
-				for (var ci2 = 0; ci2 < 4; ci2++) {
-					qBase.push(isoProj(cornersW[ci2][0], cornersW[ci2][1], zBase));
-					qOut.push(isoProj(cornersW[ci2][0], cornersW[ci2][1], zOut));
-				}
+				for (var i = 0; i < 4; i++) { qBase.push(isoProj(cornersW[i][0], cornersW[i][1], zBase)); qOut.push(isoProj(cornersW[i][0], cornersW[i][1], zOut)); }
 				var sidesArr = [];
 				for (var si = 0; si < 4; si++) {
 					var nj = (si + 1) % 4;
 					var pts = [qBase[si], qBase[nj], qOut[nj], qOut[si]];
 					var depth = (qBase[si].depth + qBase[nj].depth + qOut[nj].depth + qOut[si].depth) / 4;
-					sidesArr.push({ pts: pts, depth: depth, shade: (si === 0 || si === 3) ? 0.68 : 0.5 });
+					sidesArr.push({ pts: pts, depth: depth, shade: (si === 0 || si === 3) ? 0.72 : 0.52 });
 				}
-				sidesArr.sort(function (a, b2) { return a.depth - b2.depth; });
+				sidesArr.sort(function (a, b) { return a.depth - b.depth; });
+				var dim = opt.dim === undefined ? 1 : opt.dim;
 				for (var sk = 0; sk < sidesArr.length; sk++) {
 					var qf = sidesArr[sk];
 					isoPolyPath(qf.pts);
@@ -2867,38 +2821,188 @@
 					ctx.strokeStyle = 'rgba(0, 0, 0, 0.5)'; ctx.lineWidth = 0.6; ctx.stroke();
 					ctx.globalAlpha = 1;
 				}
-				var outFaces = facing * sign > 0;
-				if (outFaces) {
+				var outFaces = facing * (opt.sign || 1) > 0;
+				if (outFaces && !opt.noTop) {
 					isoPolyPath(qOut);
 					ctx.globalAlpha = dim;
-					ctx.fillStyle = isoShade(baseCol, kind === 'cap' ? 1.08 : 1.3);
+					ctx.fillStyle = isoShade(baseCol, opt.topShade || 1.32);
 					ctx.fill();
-					if (kind === 'crystal' || kind === 'usbc' || kind === 'testpoint') {
-						ctx.strokeStyle = 'rgba(255,255,255,0.3)'; ctx.lineWidth = 1;
-						ctx.beginPath(); ctx.moveTo((qOut[0].x + qOut[1].x) / 2, (qOut[0].y + qOut[1].y) / 2); ctx.lineTo((qOut[2].x + qOut[3].x) / 2, (qOut[2].y + qOut[3].y) / 2); ctx.stroke();
+					ctx.strokeStyle = 'rgba(0, 0, 0, 0.42)'; ctx.lineWidth = 0.7; isoPolyPath(qOut); ctx.stroke();
+					if (opt.bevel) {
+						var inset = 0.14;
+						var icx = (x0 + x1) / 2, icy = (y0 + y1) / 2, hw = (x1 - x0) / 2, hh = (y1 - y0) / 2;
+						var bw2 = [[icx - hw * (1 - inset), icy - hh * (1 - inset)], [icx + hw * (1 - inset), icy - hh * (1 - inset)], [icx + hw * (1 - inset), icy + hh * (1 - inset)], [icx - hw * (1 - inset), icy + hh * (1 - inset)]];
+						var bsp = [];
+						for (var bi = 0; bi < 4; bi++) bsp.push(isoProj(bw2[bi][0], bw2[bi][1], zOut));
+						ctx.strokeStyle = 'rgba(255,255,255,0.16)'; ctx.lineWidth = 0.8; isoPolyPath(bsp); ctx.stroke();
 					}
-					ctx.strokeStyle = 'rgba(0, 0, 0, 0.45)'; ctx.lineWidth = 0.7; isoPolyPath(qOut); ctx.stroke();
 					ctx.globalAlpha = 1;
 				}
-				if (outFaces && isVisibleSide && (kind === 'qfp' || kind === 'sop')) {
-					var q1 = isoProj(bx0 + ins.bw * 0.14, by1 - ins.bh * 0.14, zOut);
-					ctx.beginPath(); ctx.arc(q1.x, q1.y, clamp(6 * s * q1.f, 1.0, 2.2), 0, Math.PI * 2);
-					ctx.fillStyle = 'rgba(200, 205, 210, 0.55)'; ctx.fill();
+				return { qBase: qBase, qOut: qOut, outFaces: outFaces };
+			}
+			function isoDisc(wx, wy, z, r, fill, stroke, segs) {
+				segs = segs || 14;
+				var pts = [];
+				for (var i = 0; i < segs; i++) {
+					var a = i / segs * Math.PI * 2;
+					pts.push(isoProj(wx + Math.cos(a) * r, wy + Math.sin(a) * r, z));
 				}
-				if (isVisibleSide && (isSel || isHover || isConnComp)) {
+				isoPolyPath(pts); ctx.fillStyle = fill; ctx.fill();
+				if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = 0.8; ctx.stroke(); }
+			}
+			function isoPost(wx, wy, z0, z1, wpx, color) {
+				var pa = isoProj(wx, wy, z0), pb = isoProj(wx, wy, z1);
+				ctx.save(); ctx.lineCap = 'round';
+				ctx.strokeStyle = 'rgba(0,0,0,0.5)'; ctx.lineWidth = wpx + 1.1;
+				ctx.beginPath(); ctx.moveTo(pa.x, pa.y); ctx.lineTo(pb.x, pb.y); ctx.stroke();
+				ctx.strokeStyle = color; ctx.lineWidth = wpx;
+				ctx.beginPath(); ctx.moveTo(pa.x, pa.y); ctx.lineTo(pb.x, pb.y); ctx.stroke();
+				ctx.strokeStyle = 'rgba(255,255,255,0.55)'; ctx.lineWidth = Math.max(0.6, wpx * 0.32);
+				ctx.beginPath(); ctx.moveTo(pa.x + 0.4, pa.y); ctx.lineTo(pb.x + 0.4, pb.y); ctx.stroke();
+				ctx.restore();
+			}
+			function drawCompBox(c, isVisibleSide) {
+				var b = c.bbox;
+				var side = layerSideOf(c);
+				var isSel = !!(selected && selected.id === c.id);
+				var isHover = state.hoverId === c.id;
+				var isConnComp = !!(conn && selected && c.id !== selected.id && connCompIds[String(c.id)]);
+				var kind = _pkgKind(c);
+				var ins = _bodyInset(kind, b.w, b.h);
+				var bx0 = b.x + ins.dx, by0 = b.y + ins.dy, bx1 = bx0 + ins.bw, by1 = by0 + ins.bh;
+				var isChip = (kind === 'res' || kind === 'cap' || kind === 'chip' || kind === 'ind' || kind === 'diode' || kind === 'led' || kind === 'fuse');
+				var hMil = ISO_HEIGHT[kind] || 50;
+				if (isSchMode) hMil = Math.max(9, Math.min(hMil, Math.min(ins.bw, ins.bh) * 0.55));
+				var sign = side === 'top' ? 1 : -1;
+				var zBase = side === 'top' ? hs + 1.5 : -hs - 1.5;
+				var zOut = zBase + sign * hMil;
+				var baseCol = ISO_BODY_COLOR[kind] || '#22262c';
+				var dim = isVisibleSide ? 1 : 0.42;
+				// 引脚 / 焊盘（贴在板面）
+				var pins = c.pins || [];
+				if (isVisibleSide) {
+					var cxw = (bx0 + bx1) / 2, cyw = (by0 + by1) / 2;
+					ctx.save(); ctx.lineCap = 'round';
+					for (var pi = 0; pi < pins.length; pi++) {
+						var p = pins[pi];
+						if (typeof p.x !== 'number' || typeof p.y !== 'number') continue;
+						var pq = isoProj(p.x, p.y, zBase);
+						var pr = clamp(15 * s * pq.f, 1.1, 2.8);
+						var ddx = p.x - cxw, ddy = p.y - cyw;
+						var txk = ddx !== 0 ? (ins.bw / 2 + (b.w - ins.bw) * 0.22) / Math.abs(ddx) : Infinity;
+						var tyk = ddy !== 0 ? (ins.bh / 2 + (b.h - ins.bh) * 0.22) / Math.abs(ddy) : Infinity;
+						var tk = Math.min(txk, tyk);
+						if (isFinite(tk)) {
+							var eq = isoProj(cxw + ddx * tk, cyw + ddy * tk, zBase);
+							ctx.strokeStyle = 'rgba(200, 207, 216, ' + (conn && !isSel && !isConnComp ? 0.5 : 0.92) + ')';
+							ctx.lineWidth = clamp(9 * s * pq.f, 1.0, 2.0);
+							ctx.beginPath(); ctx.moveTo(eq.x, eq.y); ctx.lineTo(pq.x, pq.y); ctx.stroke();
+						}
+						ctx.beginPath(); ctx.arc(pq.x, pq.y, pr, 0, Math.PI * 2);
+						ctx.fillStyle = 'rgba(218, 184, 110, 0.95)'; ctx.fill();
+						ctx.strokeStyle = 'rgba(30, 20, 6, 0.6)'; ctx.lineWidth = 0.6; ctx.stroke();
+					}
+					ctx.restore();
+				}
+				var mainPrism = null;
+				if (isChip) {
+					// 贴片阻容感 / 二极管 / LED：低矮芯片 + 两端金属电极 + 顶面标记
+					var horiz = b.w >= b.h;
+					var capW = horiz ? b.w * 0.16 : 0, capH = horiz ? 0 : b.h * 0.16;
+					var bodyX0 = b.x + (horiz ? capW : b.w * 0.10), bodyX1 = b.x + b.w - (horiz ? capW : b.w * 0.10);
+					var bodyY0 = b.y + (horiz ? b.h * 0.10 : capH), bodyY1 = b.y + b.h - (horiz ? b.h * 0.10 : capH);
+					var capCol = '#c8ced6';
+					if (horiz) {
+						isoPrism(b.x, b.y + b.h * 0.10, b.x + capW, b.y + b.h * 0.90, zBase, zOut, capCol, { sign: sign, dim: dim, topShade: 1.12 });
+						isoPrism(b.x + b.w - capW, b.y + b.h * 0.10, b.x + b.w, b.y + b.h * 0.90, zBase, zOut, capCol, { sign: sign, dim: dim, topShade: 1.12 });
+					} else {
+						isoPrism(b.x + b.w * 0.10, b.y, b.x + b.w * 0.90, b.y + capH, zBase, zOut, capCol, { sign: sign, dim: dim, topShade: 1.12 });
+						isoPrism(b.x + b.w * 0.10, b.y + b.h - capH, b.x + b.w * 0.90, b.y + b.h, zBase, zOut, capCol, { sign: sign, dim: dim, topShade: 1.12 });
+					}
+					mainPrism = isoPrism(bodyX0, bodyY0, bodyX1, bodyY1, zBase, zOut, baseCol, { sign: sign, dim: dim, topShade: kind === 'cap' ? 1.15 : 1.28, bevel: true });
+					if (isVisibleSide && mainPrism.outFaces) {
+						if (kind === 'led') {
+							isoDisc((bodyX0 + bodyX1) / 2, (bodyY0 + bodyY1) / 2, zOut + 0.4, Math.min(b.w, b.h) * 0.22, 'rgba(255,255,255,0.55)', 'rgba(255,255,255,0.35)');
+						} else if (kind === 'diode') {
+							var bandX = horiz ? bodyX1 - (bodyX1 - bodyX0) * 0.24 : (bodyX0 + bodyX1) / 2;
+							var bandY = horiz ? (bodyY0 + bodyY1) / 2 : bodyY1 - (bodyY1 - bodyY0) * 0.24;
+							var bandPts = horiz
+								? [[bandX - 3, bodyY0], [bandX + 3, bodyY0], [bandX + 3, bodyY1], [bandX - 3, bodyY1]]
+								: [[bodyX0, bandY - 3], [bodyX1, bandY - 3], [bodyX1, bandY + 3], [bodyX0, bandY + 3]];
+							var bsp2 = [];
+							for (var bpi = 0; bpi < 4; bpi++) bsp2.push(isoProj(bandPts[bpi][0], bandPts[bpi][1], zOut + 0.3));
+							isoPolyPath(bsp2); ctx.fillStyle = 'rgba(205, 210, 218, 0.9)'; ctx.fill();
+						}
+					}
+				} else {
+					mainPrism = isoPrism(bx0, by0, bx1, by1, zBase, zOut, baseCol, { sign: sign, dim: dim, topShade: (kind === 'crystal' || kind === 'usbc' || kind === 'testpoint') ? 1.45 : 1.3, bevel: true });
+					if (isVisibleSide && mainPrism.outFaces) {
+						if (kind === 'qfp' || kind === 'sop') {
+							var q1 = isoProj(bx0 + ins.bw * 0.14, by1 - ins.bh * 0.14, zOut + 0.3);
+							ctx.beginPath(); ctx.arc(q1.x, q1.y, clamp(5 * s * q1.f, 1.0, 2.2), 0, Math.PI * 2);
+							ctx.fillStyle = 'rgba(210, 214, 220, 0.65)'; ctx.fill();
+						}
+						if (kind === 'crystal' || kind === 'usbc' || kind === 'testpoint') {
+							var mcy = (by0 + by1) / 2;
+							var hl0 = isoProj(bx0 + (bx1 - bx0) * 0.16, mcy, zOut + 0.3), hl1 = isoProj(bx0 + (bx1 - bx0) * 0.84, mcy, zOut + 0.3);
+							ctx.strokeStyle = 'rgba(255,255,255,0.30)'; ctx.lineWidth = 1.1;
+							ctx.beginPath(); ctx.moveTo(hl0.x, hl0.y); ctx.lineTo(hl1.x, hl1.y); ctx.stroke();
+						}
+						if (kind === 'usbc') {
+							var us0 = isoProj(bx0 + (bx1 - bx0) * 0.08, by1 - (by1 - by0) * 0.5, zOut + 0.4);
+							var us1 = isoProj(bx0 + (bx1 - bx0) * 0.92, by1 - (by1 - by0) * 0.5, zOut + 0.4);
+							ctx.strokeStyle = 'rgba(30, 36, 44, 0.55)'; ctx.lineWidth = 1;
+							ctx.beginPath(); ctx.moveTo(us0.x, us0.y); ctx.lineTo(us1.x, us1.y); ctx.stroke();
+							var po = isoProj((bx0 + bx1) / 2, by0 + (by1 - by0) * 0.34, zOut + 0.4);
+							ctx.beginPath();
+							if (ctx.ellipse) ctx.ellipse(po.x, po.y, clamp((bx1 - bx0) * s * 0.28, 2, 9), clamp((by1 - by0) * s * 0.10, 1, 3.5), 0, 0, Math.PI * 2);
+							else ctx.arc(po.x, po.y, 3, 0, Math.PI * 2);
+							ctx.fillStyle = 'rgba(12, 16, 20, 0.85)'; ctx.fill();
+						}
+						if (kind === 'header') {
+							var zPinTop = zBase + sign * (hMil + 62);
+							for (var hp = 0; hp < pins.length; hp++) {
+								var hp0 = pins[hp];
+								if (typeof hp0.x !== 'number' || typeof hp0.y !== 'number') continue;
+								isoPost(hp0.x, hp0.y, zBase + sign * (hMil * 0.72), zPinTop, clamp(11 * s, 1.2, 3.0), '#d9b25c');
+							}
+						}
+						if (kind === 'terminal') {
+							for (var tp = 0; tp < pins.length; tp++) {
+								var tp0 = pins[tp];
+								if (typeof tp0.x !== 'number' || typeof tp0.y !== 'number') continue;
+								isoDisc(tp0.x, tp0.y, zOut + 0.5, clamp(Math.min(b.w, b.h) * 0.24, 8, 34), 'rgba(52, 64, 72, 0.95)', 'rgba(200, 215, 225, 0.55)');
+								isoDisc(tp0.x, tp0.y, zOut + 0.7, clamp(Math.min(b.w, b.h) * 0.10, 3, 12), 'rgba(190, 200, 208, 0.9)', null);
+							}
+						}
+						if (kind === 'switch') {
+							var scx = (bx0 + bx1) / 2, scy = (by0 + by1) / 2;
+							isoDisc(scx, scy, zOut + 0.5, clamp(Math.min(b.w, b.h) * 0.26, 8, 30), 'rgba(148, 156, 165, 0.95)', 'rgba(30, 34, 40, 0.6)');
+							isoDisc(scx, scy, zOut + 0.7, clamp(Math.min(b.w, b.h) * 0.14, 4, 16), 'rgba(225, 230, 236, 0.95)', null);
+						}
+						if (kind === 'buzzer') {
+							var bcx = (bx0 + bx1) / 2, bcy = (by0 + by1) / 2;
+							isoDisc(bcx, bcy, zOut + 0.5, clamp(Math.min(b.w, b.h) * 0.52, 10, 90), 'rgba(26, 28, 32, 0.98)', 'rgba(130, 140, 150, 0.5)');
+							isoDisc(bcx, bcy, zOut + 0.8, clamp(Math.min(b.w, b.h) * 0.13, 3, 24), 'rgba(4, 6, 8, 0.95)', null);
+						}
+						if (kind === 'barrel') {
+							isoDisc((bx0 + bx1) / 2, by0 + (by1 - by0) * 0.5, zOut + 0.5, clamp(Math.min(b.w, b.h) * 0.34, 8, 42), 'rgba(170, 176, 184, 0.95)', 'rgba(30, 32, 36, 0.7)');
+							isoDisc((bx0 + bx1) / 2, by0 + (by1 - by0) * 0.5, zOut + 0.7, clamp(Math.min(b.w, b.h) * 0.17, 4, 22), 'rgba(10, 12, 14, 0.95)', null);
+						}
+					}
+				}
+				if (isVisibleSide && (isSel || isHover || isConnComp) && mainPrism) {
 					var oc = isSel ? '#38f2ff' : (isConnComp ? 'rgba(255, 205, 110, 0.95)' : 'rgba(255, 255, 255, 0.85)');
 					ctx.save();
 					ctx.strokeStyle = oc; ctx.lineWidth = isSel ? 1.8 : 1.3;
 					if (isSel) { ctx.shadowColor = oc; ctx.shadowBlur = 8; }
-					isoPolyPath(qOut); ctx.stroke();
+					isoPolyPath(mainPrism.qOut); ctx.stroke();
 					ctx.shadowBlur = 0;
-					for (var vk = 0; vk < 4; vk++) {
-						ctx.beginPath(); ctx.moveTo(qBase[vk].x, qBase[vk].y); ctx.lineTo(qOut[vk].x, qOut[vk].y); ctx.stroke();
-					}
+					for (var vk = 0; vk < 4; vk++) { ctx.beginPath(); ctx.moveTo(mainPrism.qBase[vk].x, mainPrism.qBase[vk].y); ctx.lineTo(mainPrism.qOut[vk].x, mainPrism.qOut[vk].y); ctx.stroke(); }
 					ctx.restore();
 				}
 				if (isVisibleSide) {
-					var hull = isoConvexHull(qBase.concat(qOut));
+					var hull = isoConvexHull(mainPrism.qBase.concat(mainPrism.qOut));
 					var cd = isoProj((bx0 + bx1) / 2, (by0 + by1) / 2, (zBase + zOut) / 2);
 					picks.comps.push({ comp: c, poly: hull, depth: cd.depth, area: Math.abs(isoPolyArea(hull)) });
 				}
