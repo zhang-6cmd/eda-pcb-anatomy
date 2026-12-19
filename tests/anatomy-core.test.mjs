@@ -893,7 +893,7 @@ test('T27 v1.4.0：国内外主流大模型服务商全覆盖（国内 13 + 国�
 	}
 	// 版本
 	const ext = JSON.parse(fs.readFileSync(new URL('../extension.json', import.meta.url), 'utf8'));
-	assert.equal(ext.version, '1.7.0');
+	assert.equal(ext.version, '1.8.0');
 });
 
 test('T28 v1.5.0：选中元件后按实际走线连接（顶层红 / 底层蓝）并只显示相连引脚', () => {
@@ -936,7 +936,7 @@ test('T28 v1.5.0：选中元件后按实际走线连接（顶层红 / 底层蓝�
 test('T29 v1.6.0：丝印针脚名/网络名压在走线之上，走线可单独点选并高亮', () => {
 	const tpl = fs.readFileSync(path.join(root, 'src/iframe-template.html'), 'utf-8');
 	// 走线悬停 / 点选 / 高亮 / 浮层
-	for (const kw of ['function hitTestRoute', 'function selectRoute', 'function clearTrackSel', 'function drawSelectedNet', 'function drawTrackTooltip', 'function trackTooltipText', 'function trackLengthMil', '已选中整条走线', '点空白取消', '点线路高亮整条线', 'canvas.style.cursor = (th || hid) ? \'pointer\' : \'grab\'']) {
+	for (const kw of ['function hitTestRoute', 'function selectRoute', 'function clearTrackSel', 'function drawSelectedNet', 'function syncRouteTip', 'function trackTooltipText', 'function trackLengthMil', '已选中整条走线', '点空白取消', '点线路高亮整条线', 'canvas.style.cursor = (th || hid) ? \'pointer\' : \'grab\'']) {
 		assert.ok(tpl.includes(kw), `模板应包含 ${kw}`);
 	}
 	// 丝印针脚名延后到最后绘制：先收集、最后 flush；且 draw() 里 flushPinLabels 在 drawRoutes 之后
@@ -950,14 +950,14 @@ test('T29 v1.6.0：丝印针脚名/网络名压在走线之上，走线可单独
 	assert.ok(iRoutes > 0 && iFlush > 0, 'draw() 应调用 drawRoutes 与 flushPinLabels');
 	assert.ok(iFlush > iRoutes, 'flushPinLabels 必须在 drawRoutes 之后执行，保证针脚名压在走线之上');
 	// 图例与走线浮层占用标签避让区
-	assert.ok(tpl.includes('state._labelRects.push({ x: 12, y: lgy') && tpl.includes('state._tooltipBox'), '图例与浮层应预留避让区');
+	assert.ok(tpl.includes('state._labelRects.push({ x: 12, y: lgy') && tpl.includes('function syncRouteTip'), '图例应预留标签避让区，走线信息框用 DOM 浮框');
 	// 点击走线优先于点元件（命中走线直接 selectRoute 并返回）
 	const clickIdx = tpl.indexOf('canvas.addEventListener(\'click\'');
 	const clickBody = tpl.slice(clickIdx, clickIdx + 900);
 	assert.ok(clickBody.includes('hitTestRoute') && clickBody.includes('if (thit) { selectRoute(thit.tr); return; }'), '点击走线应优先单选走线');
 	// 版本
 	const ext = JSON.parse(fs.readFileSync(new URL('../extension.json', import.meta.url), 'utf8'));
-	assert.equal(ext.version, '1.7.0');
+	assert.equal(ext.version, '1.8.0');
 });
 
 test('T30 v1.7.0：点击走线高亮整条网络，按对应层色更亮更艳（不变白），其余走线变淡', () => {
@@ -973,12 +973,41 @@ test('T30 v1.7.0：点击走线高亮整条网络，按对应层色更亮更艳�
 	}
 	// drawSelectedNet 内：外发光 + 同色主线，不得出现白色/暖白填充
 	const fnStart = tpl.indexOf('function drawSelectedNet(');
-	const fnEnd = tpl.indexOf('function drawTrackTooltip(', fnStart);
+	const fnEnd = tpl.indexOf('function drawRoutes(', fnStart);
 	const fnBody = tpl.slice(fnStart, fnEnd);
 	assert.ok(fnBody.includes('shadowColor = col') && fnBody.includes('strokeStyle = col2'), '高亮光晕与主线都使用同色');
 	assert.ok(!/fff|white|#f[0-9a-f]f[0-9a-f]f/i.test(fnBody.replace(/fff6/gi, '')), '高亮主体不应使用白色');
 	assert.ok(fnBody.includes('lw + 7') && fnBody.includes('lw2 + 2.8'), '整条线应加粗并带外发光');
 	// 版本
 	const ext = JSON.parse(fs.readFileSync(new URL('../extension.json', import.meta.url), 'utf8'));
-	assert.equal(ext.version, '1.7.0');
+	assert.equal(ext.version, '1.8.0');
+});
+
+test('T31 v1.8.0：走线信息框覆盖整个窗口可任意拖动，不局限在 PCB 画布内', () => {
+	const tpl = fs.readFileSync(path.join(root, 'src/iframe-template.html'), 'utf-8');
+	// 旧画布内浮层已移除，改为挂在 body 上的 fixed DOM 浮框
+	assert.ok(!tpl.includes('_tooltipBox') && !tpl.includes('function drawTrackTooltip'), '画布内走线浮层应移除');
+	assert.ok(tpl.includes('<div class="route-tip" id="routeTip"'), '应有 body 级浮框元素');
+	const cssStart = tpl.indexOf('.route-tip {');
+	const cssEnd = tpl.indexOf('}', cssStart);
+	const css = tpl.slice(cssStart, cssEnd);
+	for (const kw of ['position: fixed', 'z-index:', 'cursor: move']) assert.ok(css.includes(kw), `浮框样式应包含 ${kw}`);
+	assert.ok(tpl.includes('.route-tip.dragging') && tpl.includes('cursor: grabbing'), '拖动时应有抓取光标样式');
+	// 全窗口定位 + 可拖动
+	for (const kw of ['function tipClamp', 'window.innerWidth', 'window.innerHeight', 'function syncRouteTip', 'function hideRouteTip', 'function initRouteTipDrag', 'setPointerCapture', 'releasePointerCapture', 'pointerdown', 'pointermove', 'pointerup', 'tipPos = { x: p.x, y: p.y, user: true }', 'state.tipPos = null', 'hideRouteTip();', 'info框可拖到任意位置'.replace('info', '信息')]) {
+		assert.ok(tpl.includes(kw), `模板应包含 ${kw}`);
+	}
+	// 初始位置按整个窗口坐标换算（canvas rect + 走线锚点），不再用 canvas._w/_h 夹取
+	const syncStart = tpl.indexOf('function syncRouteTip()');
+	const syncEnd = tpl.indexOf('function hideRouteTip()', syncStart);
+	const syncBody = tpl.slice(syncStart, syncEnd);
+	assert.ok(syncBody.includes('canvas.getBoundingClientRect()') && syncBody.includes('rc.left + anc.x + 12'), '初始位置应换算为窗口坐标');
+	assert.ok(!syncBody.includes('canvas._w') && !syncBody.includes('canvas._h'), '初始位置不应被限制在画布尺寸内');
+	// draw() 末尾调用 syncRouteTip
+	const drawStart = tpl.indexOf('function draw() {');
+	const drawEnd = tpl.indexOf('function pushPinLabel(', drawStart);
+	assert.ok(tpl.slice(drawStart, drawEnd).includes('syncRouteTip();'), 'draw() 应同步 DOM 浮框');
+	// 版本
+	const ext = JSON.parse(fs.readFileSync(new URL('../extension.json', import.meta.url), 'utf8'));
+	assert.equal(ext.version, '1.8.0');
 });
