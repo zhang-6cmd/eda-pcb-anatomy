@@ -371,7 +371,7 @@
 					<canvas id="board"></canvas>
 					<div class="coord" id="coord">—</div>
 					<div class="corner tl"></div><div class="corner tr"></div><div class="corner bl"></div><div class="corner br"></div>
-					<div class="hint" id="hint">点元件看作用与判断 · 选中即画出实际走线（顶层红/底层蓝）并只显示相连引脚 · 右栏点网络名→高亮追踪 · 左上「电源树」看上电顺序 · 滚轮缩放/拖拽</div>
+					<div class="hint" id="hint">点元件看作用与判断 · 选中即画出实际走线（顶层红/底层蓝），点线路可单独选中高亮，针脚名压在走线上方 · 右栏点网络名→高亮追踪 · 左上「电源树」看上电顺序 · 滚轮缩放/拖拽</div>
 					<div class="overlay-msg" id="overlayMsg"></div>
 				</div>
 			</section>
@@ -485,6 +485,9 @@
 			routeIdx: null,
 			conn: null,
 			connFor: null,
+			// 单独选中的走线 / 悬停走线（点板图上的铜线可单选高亮）
+			selTrack: null,
+			hoverTrack: null,
 			// 排查进度持久化（按「工程::板名」+ 位号隔离）
 			boardKey: '',
 			store: null,
@@ -1466,6 +1469,7 @@
 			state.routing = core.normalizeRouting(rt);
 			state.routeIdx = core.buildRouteIndex(state.routing);
 			state.conn = null; state.connFor = null;
+			state.selTrack = null; state.hoverTrack = null;
 			state.comps = (rawList || []).map(prepare);
 			state.byId = {}; state.byDesignator = {};
 			var minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
@@ -1932,7 +1936,132 @@
 				if (i === 0) c2.moveTo(sp.x, sp.y); else c2.lineTo(sp.x, sp.y);
 			}
 		}
-		// 选中元件后的实际走线：顶层红、底层蓝（内层紫），并标出过孔
+		function traceArcPoints(tr) {
+			var x1 = tr.x1, y1 = tr.y1, x2 = tr.x2, y2 = tr.y2;
+			var dx = x2 - x1, dy = y2 - y1, chord = Math.sqrt(dx * dx + dy * dy);
+			var ang = num(tr.angle, 0);
+			if (!chord || Math.abs(ang) < 0.01 || Math.abs(ang) >= 359.5) return [toScreen(x1, y1), toScreen(x2, y2)];
+			var rad = Math.abs(ang) * Math.PI / 180;
+			var R = chord / (2 * Math.sin(rad / 2));
+			if (!isFinite(R) || R <= 0) return [toScreen(x1, y1), toScreen(x2, y2)];
+			var mx = (x1 + x2) / 2, my = (y1 + y2) / 2;
+			var h = R * Math.cos(rad / 2);
+			var sgn = ang > 0 ? 1 : -1;
+			var cx = mx + (-dy / chord) * h * sgn, cy = my + (dx / chord) * h * sgn;
+			var a1 = Math.atan2(y1 - cy, x1 - cx);
+			var a2 = Math.atan2(y2 - cy, x2 - cx);
+			var delta = a2 - a1;
+			while (delta > Math.PI) delta -= 2 * Math.PI;
+			while (delta < -Math.PI) delta += 2 * Math.PI;
+			var pts = [], steps = 16;
+			for (var i = 0; i <= steps; i++) {
+				var aa = a1 + delta * (i / steps);
+				pts.push(toScreen(cx + Math.cos(aa) * R, cy + Math.sin(aa) * R));
+			}
+			return pts;
+		}
+		function strokeTrackPath(c2, tr) {
+			if (tr.kind === 'arc') {
+				var pts = traceArcPoints(tr);
+				c2.moveTo(pts[0].x, pts[0].y);
+				for (var i = 1; i < pts.length; i++) c2.lineTo(pts[i].x, pts[i].y);
+			} else {
+				var a = toScreen(tr.x1, tr.y1), b = toScreen(tr.x2, tr.y2);
+				c2.moveTo(a.x, a.y); c2.lineTo(b.x, b.y);
+			}
+		}
+		function distPointSeg(px, py, ax, ay, bx, by) {
+			var vx = bx - ax, vy = by - ay;
+			var len2 = vx * vx + vy * vy;
+			if (!len2) return Math.sqrt((px - ax) * (px - ax) + (py - ay) * (py - ay));
+			var t = ((px - ax) * vx + (py - ay) * vy) / len2;
+			t = clamp(t, 0, 1);
+			var qx = ax + vx * t, qy = ay + vy * t;
+			return Math.sqrt((px - qx) * (px - qx) + (py - qy) * (py - qy));
+		}
+		// 点选/悬停走线：只在当前选中元件显示出来的走线里找最近的（阈值按像素，容易点中）
+		function hitTestRoute(sx, sy, conn) {
+			if (!conn || !state.routeIdx) return null;
+			var s = state.view.scale;
+			var best = null, bestD = Infinity;
+			for (var ni = 0; ni < conn.nets.length; ni++) {
+				var arr = state.routeIdx.byNet[conn.nets[ni]] || [];
+				for (var ti = 0; ti < arr.length; ti++) {
+					var tr = arr[ti];
+					var limit = clamp((tr.w || 8) * s * 0.5 + 4.5, 5.5, 10);
+					var d = Infinity;
+					if (tr.kind === 'arc') {
+						var pts = traceArcPoints(tr);
+						for (var pi = 1; pi < pts.length; pi++) {
+							var da = distPointSeg(sx, sy, pts[pi - 1].x, pts[pi - 1].y, pts[pi].x, pts[pi].y);
+							if (da < d) d = da;
+						}
+					} else {
+						var p1 = toScreen(tr.x1, tr.y1), p2 = toScreen(tr.x2, tr.y2);
+						d = distPointSeg(sx, sy, p1.x, p1.y, p2.x, p2.y);
+					}
+					if (d <= limit && d < bestD) { bestD = d; best = tr; }
+				}
+			}
+			return best ? { tr: best, dist: bestD } : null;
+		}
+		function trackLayerText(lk) { return lk === 'top' ? '顶层' : (lk === 'bottom' ? '底层' : '内层'); }
+		function trackLengthMil(tr) {
+			if (tr.kind === 'arc') {
+				var chord = Math.sqrt((tr.x2 - tr.x1) * (tr.x2 - tr.x1) + (tr.y2 - tr.y1) * (tr.y2 - tr.y1));
+				var rad = Math.abs(num(tr.angle, 0)) * Math.PI / 180;
+				if (chord && rad > 0.01 && rad < 6.283 && Math.sin(rad / 2) > 0.0001) return chord * rad / (2 * Math.sin(rad / 2));
+			}
+			return Math.sqrt((tr.x2 - tr.x1) * (tr.x2 - tr.x1) + (tr.y2 - tr.y1) * (tr.y2 - tr.y1));
+		}
+		function trackTooltipText(tr) {
+			return (tr.net || '未命名网络') + ' · ' + trackLayerText(tr.lk) + ' · 长 ' + Math.round(trackLengthMil(tr)) + ' mil · 宽 ' + Math.round(num(tr.w, 0)) + ' mil';
+		}
+		function trackTooltipAnchor(tr) {
+			if (tr.kind === 'arc') {
+				var pts = traceArcPoints(tr);
+				return pts[Math.floor(pts.length / 2)] || pts[0];
+			}
+			var a = toScreen(tr.x1, tr.y1), b = toScreen(tr.x2, tr.y2);
+			return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+		}
+		function drawSelectedTrack(tr, s) {
+			var col = trackColorOf(tr.lk);
+			var lw = clamp((tr.w || 8) * s, 1.5, 4.2);
+			ctx.save();
+			ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+			ctx.strokeStyle = col; ctx.lineWidth = lw + 5; ctx.globalAlpha = 0.5;
+			ctx.shadowColor = col; ctx.shadowBlur = 16;
+			ctx.beginPath(); strokeTrackPath(ctx, tr); ctx.stroke();
+			ctx.globalAlpha = 1; ctx.shadowColor = '#fff6c2'; ctx.shadowBlur = 8;
+			ctx.strokeStyle = '#fff6c2'; ctx.lineWidth = lw + 1;
+			ctx.beginPath(); strokeTrackPath(ctx, tr); ctx.stroke();
+			ctx.shadowBlur = 0;
+			var pts = tr.kind === 'arc' ? traceArcPoints(tr) : [toScreen(tr.x1, tr.y1), toScreen(tr.x2, tr.y2)];
+			var ends = [pts[0], pts[pts.length - 1]];
+			for (var i = 0; i < ends.length; i++) {
+				ctx.beginPath(); ctx.arc(ends[i].x, ends[i].y, 4.2, 0, Math.PI * 2);
+				ctx.fillStyle = '#fff6c2'; ctx.fill();
+				ctx.strokeStyle = col; ctx.lineWidth = 1.6; ctx.stroke();
+			}
+			ctx.restore();
+		}
+		function drawTrackTooltip(tr) {
+			var box = state._tooltipBox;
+			if (!box || !tr) return;
+			var fam = getComputedStyle(document.body).fontFamily;
+			ctx.save();
+			ctx.font = '11px ' + fam;
+			ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+			roundRect(ctx, box.x, box.y, box.w, box.h, 6);
+			ctx.fillStyle = 'rgba(4, 14, 26, 0.95)'; ctx.fill();
+			ctx.strokeStyle = '#fff6c2'; ctx.lineWidth = 1.2; ctx.stroke();
+			ctx.fillStyle = '#fff6c2';
+			ctx.fillText(trackTooltipText(tr), box.x + 9, box.y + box.h / 2 + 0.5);
+			ctx.restore();
+		}
+
+		// 选中元件后的实际走线：顶层红、底层蓝（内层紫），并标出过孔；支持单条走线点选高亮
 		function drawRoutes(conn, s) {
 			var idx = state.routeIdx || core.buildRouteIndex(state.routing);
 			ctx.save();
@@ -1944,23 +2073,21 @@
 				var col = trackColorOf(lk);
 				ctx.strokeStyle = col;
 				ctx.shadowColor = col;
-				ctx.shadowBlur = total <= 900 ? 6 : 0;
 				for (var ni = 0; ni < conn.nets.length; ni++) {
 					var arr = idx.byNet[conn.nets[ni]] || [];
 					for (var ti = 0; ti < arr.length; ti++) {
 						var tr = arr[ti];
-						if (tr.lk !== lk) continue;
-						ctx.lineWidth = clamp((tr.w || 8) * s, 1.3, 4.2);
-						ctx.beginPath();
-						if (tr.kind === 'arc') traceArcPath(ctx, tr);
-						else {
-							var a = toScreen(tr.x1, tr.y1), b = toScreen(tr.x2, tr.y2);
-							ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y);
-						}
-						ctx.stroke();
+						if (tr.lk !== lk || tr === state.selTrack) continue;
+						var isHover = (tr === state.hoverTrack);
+						ctx.lineWidth = clamp((tr.w || 8) * s, 1.3, 4.2) + (isHover ? 2.2 : 0);
+						ctx.shadowBlur = isHover ? 13 : (total <= 900 ? 6 : 0);
+						ctx.beginPath(); strokeTrackPath(ctx, tr); ctx.stroke();
 					}
 				}
 			}
+			ctx.restore();
+			if (state.selTrack && conn.netSet[state.selTrack.net]) drawSelectedTrack(state.selTrack, s);
+			ctx.save();
 			for (var vi = 0; vi < conn.nets.length; vi++) {
 				var varr = idx.viaByNet[conn.nets[vi]] || [];
 				for (var vj = 0; vj < varr.length; vj++) {
@@ -1972,20 +2099,22 @@
 			}
 			ctx.restore();
 
-			// 板图左上角图例
+			// 板图左上角图例（占位记入标签避让区，丝印针脚名不会压在它下面）
 			var fam = getComputedStyle(document.body).fontFamily;
 			ctx.save();
 			ctx.font = '11px ' + fam;
 			ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
 			var hasRoutes = !!(state.routing && state.routing.tracks && state.routing.tracks.length);
 			var legend = hasRoutes
-				? ('相连 ' + conn.connected.length + ' 个元件 · ' + conn.trackCount + ' 段走线')
+				? ('相连 ' + conn.connected.length + ' 个元件 · ' + conn.trackCount + ' 段走线 · 点线路可单独选中')
 				: '未读取到板子走线（仅显示同网络相连引脚）';
 			var boxW = 20 + (hasRoutes ? 112 : 0) + ctx.measureText(legend).width + 10;
-			roundRect(ctx, 12, 12, boxW, 28, 6);
-			ctx.fillStyle = 'rgba(4, 14, 26, 0.82)'; ctx.fill();
+			var lgy = 32; // 避让左上角 DOM 坐标读数（top:8px）
+			if (state._labelRects) state._labelRects.push({ x: 12, y: lgy, w: boxW, h: 28 });
+			roundRect(ctx, 12, lgy, boxW, 28, 6);
+			ctx.fillStyle = 'rgba(4, 14, 26, 0.9)'; ctx.fill();
 			ctx.strokeStyle = 'rgba(56, 242, 255, 0.35)'; ctx.lineWidth = 1; ctx.stroke();
-			var lx = 22, ly = 26;
+			var lx = 22, ly = lgy + 14;
 			if (hasRoutes) {
 				ctx.strokeStyle = '#ff4d5a'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(lx, ly); ctx.lineTo(lx + 16, ly); ctx.stroke();
 				ctx.fillStyle = '#ffb3b8'; ctx.fillText('顶层', lx + 20, ly + 0.5);
@@ -1999,6 +2128,21 @@
 			}
 			ctx.fillText(legend, lx, ly + 0.5);
 			ctx.restore();
+
+			// 为选中走线的浮层标签预留位置（真正绘制在丝印针脚名之后，保证在最上层）
+			state._tooltipBox = null;
+			if (state.selTrack && conn.netSet[state.selTrack.net]) {
+				ctx.save();
+				ctx.font = '11px ' + fam;
+				var ttxt = trackTooltipText(state.selTrack);
+				var tw2 = ctx.measureText(ttxt).width + 18;
+				var anc = trackTooltipAnchor(state.selTrack);
+				var tbx = clamp(anc.x + 12, 8, Math.max(8, canvas._w - tw2 - 8));
+				var tby = clamp(anc.y - 36, 8, Math.max(8, canvas._h - 32));
+				state._tooltipBox = { x: tbx, y: tby, w: tw2, h: 24 };
+				if (state._labelRects) state._labelRects.push({ x: tbx, y: tby, w: tw2, h: 24 });
+				ctx.restore();
+			}
 		}
 
 		function draw() {
@@ -2055,6 +2199,8 @@
 			var selected = state.selectedId ? state.byId[state.selectedId] : null;
 			var conn = selected ? ensureConn() : null;
 			state._labelRects = [];
+			state._priorityLabels = [];
+			state._deferredLabels = [];
 			var order = state.comps.slice().sort(function (a, c2) { return a.bbox.area - c2.bbox.area; });
 			for (var pass = 0; pass < 2; pass++) {
 				for (var i = 0; i < order.length; i++) {
@@ -2118,6 +2264,24 @@
 					ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
 					ctx.fillText(String(si2 + 1), bx2, by2 + 0.5);
 				}
+			}
+			// —— 丝印针脚名 / 网络名最后画：始终压在走线之上（含图例/条线标签避让） ——
+			flushPinLabels();
+			if (state.selTrack && state._tooltipBox) drawTrackTooltip(state.selTrack);
+		}
+
+		function pushPinLabel(text, x, y, font, fill, priority) {
+			if (priority) {
+				(state._priorityLabels || (state._priorityLabels = [])).push({ text: text, x: x, y: y, font: font, fill: fill });
+			} else {
+				(state._deferredLabels || (state._deferredLabels = [])).push({ text: text, x: x, y: y, font: font, fill: fill });
+			}
+		}
+		function flushPinLabels() {
+			var list = (state._priorityLabels || []).concat(state._deferredLabels || []);
+			for (var i = 0; i < list.length; i++) {
+				var lb = list[i];
+				placePinLabel(lb.text, lb.x, lb.y, lb.font, lb.fill);
 			}
 		}
 
@@ -2187,7 +2351,7 @@
 					ctx.fillStyle = '#fff3c4'; ctx.fill();
 					var lbl = '#' + cp.number + ' ' + cp.net;
 					if (lbl.length > 16) lbl = lbl.slice(0, 15) + '…';
-					placePinLabel(lbl, cpp.x + 7, cpp.y - 5, '8.5px ' + fam, '#ffe9a8');
+					pushPinLabel(lbl, cpp.x + 7, cpp.y - 5, '8.5px ' + fam, '#ffe9a8', false);
 				}
 			} else {
 				// 未进入「只显示相连脚」模式：保持原有引脚点 / 选中元件的网络标注
@@ -2200,7 +2364,7 @@
 					ctx.fillStyle = hexAlpha(col, dimmed ? 0.2 : (isSel ? 0.95 : 0.7));
 					ctx.fill();
 					if (isSel && pin.net) {
-						placePinLabel(String(pin.net).slice(0, 18), pp.x + 6, pp.y - 5, '10px ' + fam, 'rgba(225, 242, 255, 0.92)');
+						pushPinLabel(String(pin.net).slice(0, 18), pp.x + 6, pp.y - 5, '10px ' + fam, 'rgba(225, 242, 255, 0.92)', true);
 					}
 				}
 			}
@@ -2224,6 +2388,21 @@
 			ctx.restore();
 		}
 
+		function clearTrackSel(silent) {
+			if (!state.selTrack) return false;
+			state.selTrack = null;
+			draw();
+			if (!silent) setStatus('已取消走线选中', 'ok', '仍保持当前元件选中');
+			return true;
+		}
+		function selectRoute(tr) {
+			if (!tr) return;
+			state.selTrack = tr;
+			state.hoverTrack = null;
+			draw();
+			var wv = Math.round(num(tr.w, 0));
+			setStatus('● 已选中走线 · ' + (tr.net || '未命名网络'), 'ok', trackLayerText(tr.lk) + '走线 · 长 ' + Math.round(trackLengthMil(tr)) + ' mil · 线宽 ' + (wv > 0 ? wv + ' mil' : '未返回') + ' · 点空白取消');
+		}
 		function hitTest(sx, sy) {
 			var s = state.view.scale;
 			var wx = (sx - state.view.tx) / s;
@@ -2249,6 +2428,7 @@
 			var prevId = state.selectedId;
 			state.selectedId = id || null;
 			state.connFor = null;
+			state.selTrack = null; state.hoverTrack = null;
 			state.activeStep = -1;
 			if (id) setLastDesignator(state.byId[id]);
 			var prev = document.querySelector('.item.sel');
@@ -2676,14 +2856,18 @@
 				return;
 			}
 			var sx = e.clientX - r.left, sy = e.clientY - r.top;
-			var hit = hitTest(sx, sy);
+			var connH = state.selectedId ? ensureConn() : null;
+			var thit = connH ? hitTestRoute(sx, sy, connH) : null;
+			var th = thit ? thit.tr : null;
+			var hit = th ? null : hitTest(sx, sy);
 			var hid = hit ? hit.id : null;
 			var wx = (sx - state.view.tx) / state.view.scale;
 			var wy = (state.view.ty - sy) / state.view.scale;
-			$('coord').textContent = (hit ? (hit.designator || '元件') + ' · ' : '') + 'X ' + wx.toFixed(0) + '  Y ' + wy.toFixed(0) + ' mil';
-			if (hid !== state.hoverId) {
+			$('coord').textContent = (th ? '走线 · ' + (th.net || '未命名') + ' · ' + trackLayerText(th.lk) + ' · ' : (hit ? (hit.designator || '元件') + ' · ' : '')) + 'X ' + wx.toFixed(0) + '  Y ' + wy.toFixed(0) + ' mil';
+			if (th !== state.hoverTrack || hid !== state.hoverId) {
+				state.hoverTrack = th;
 				state.hoverId = hid;
-				canvas.style.cursor = hid ? 'pointer' : 'grab';
+				canvas.style.cursor = (th || hid) ? 'pointer' : 'grab';
 				draw();
 			}
 		});
@@ -2696,11 +2880,21 @@
 		canvas.addEventListener('click', function (e) {
 			if (drag.moved > 4) return;
 			var rc = canvas.getBoundingClientRect();
-			var hit = hitTest(e.clientX - rc.left, e.clientY - rc.top);
-			if (hit) { state.lastEdaSel = hit.primitiveId; select(hit.id, { locate: state.edaOk && !state.previewMode }); }
+			var sx = e.clientX - rc.left, sy = e.clientY - rc.top;
+			// 走线画在元件之上：点在走线上时优先单选这条走线并高亮
+			var connC = state.selectedId ? ensureConn() : null;
+			var thit = connC ? hitTestRoute(sx, sy, connC) : null;
+			if (thit) { selectRoute(thit.tr); return; }
+			var hit = hitTest(sx, sy);
+			if (hit) {
+				if (state.selTrack) { state.selTrack = null; draw(); }
+				state.lastEdaSel = hit.primitiveId; select(hit.id, { locate: state.edaOk && !state.previewMode });
+				return;
+			}
+			if (state.selTrack) clearTrackSel(false);
 		});
 		canvas.addEventListener('pointerleave', function () {
-			if (state.hoverId) { state.hoverId = null; draw(); }
+			if (state.hoverId || state.hoverTrack) { state.hoverId = null; state.hoverTrack = null; draw(); }
 			$('coord').textContent = '—';
 		});
 		canvas.addEventListener('dblclick', function () { fitView(); draw(); });

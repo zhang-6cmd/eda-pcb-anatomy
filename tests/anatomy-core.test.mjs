@@ -893,7 +893,7 @@ test('T27 v1.4.0：国内外主流大模型服务商全覆盖（国内 13 + 国�
 	}
 	// 版本
 	const ext = JSON.parse(fs.readFileSync(new URL('../extension.json', import.meta.url), 'utf8'));
-	assert.equal(ext.version, '1.5.0');
+	assert.equal(ext.version, '1.6.0');
 });
 
 test('T28 v1.5.0：选中元件后按实际走线连接（顶层红 / 底层蓝）并只显示相连引脚', () => {
@@ -931,4 +931,31 @@ test('T28 v1.5.0：选中元件后按实际走线连接（顶层红 / 底层蓝�
 	for (const kw of ['pcb_PrimitiveLine', 'pcb_PrimitiveArc', 'pcb_PrimitiveVia', 'collectRouting', 'drawRoutes', '#ff4d5a', '#3d9bff', '只画真正相连的脚', 'data-jump', '走线连接 · 顶层红 / 底层蓝']) {
 		assert.ok(tpl.includes(kw), `模板应包含 ${kw}`);
 	}
+});
+
+test('T29 v1.6.0：丝印针脚名/网络名压在走线之上，走线可单独点选并高亮', () => {
+	const tpl = fs.readFileSync(path.join(root, 'src/iframe-template.html'), 'utf-8');
+	// 走线悬停 / 点选 / 高亮 / 浮层
+	for (const kw of ['function hitTestRoute', 'function selectRoute', 'function clearTrackSel', 'function drawSelectedTrack', 'function drawTrackTooltip', 'function trackTooltipText', 'function trackLengthMil', '已选中走线', '点空白取消', '点线路可单独选中', 'canvas.style.cursor = (th || hid) ? \'pointer\' : \'grab\'']) {
+		assert.ok(tpl.includes(kw), `模板应包含 ${kw}`);
+	}
+	// 丝印针脚名延后到最后绘制：先收集、最后 flush；且 draw() 里 flushPinLabels 在 drawRoutes 之后
+	assert.ok(tpl.includes('function pushPinLabel') && tpl.includes('function flushPinLabels'), '应把针脚标签延后绘制');
+	assert.ok(tpl.includes('state._priorityLabels') && tpl.includes('state._deferredLabels'), '标签应分优先/普通两批避让');
+	const drawStart = tpl.indexOf('function draw() {');
+	const drawEnd = tpl.indexOf('function pushPinLabel(', drawStart);
+	const drawBody = tpl.slice(drawStart, drawEnd);
+	const iRoutes = drawBody.indexOf('drawRoutes(conn, s)');
+	const iFlush = drawBody.indexOf('flushPinLabels()');
+	assert.ok(iRoutes > 0 && iFlush > 0, 'draw() 应调用 drawRoutes 与 flushPinLabels');
+	assert.ok(iFlush > iRoutes, 'flushPinLabels 必须在 drawRoutes 之后执行，保证针脚名压在走线之上');
+	// 图例与走线浮层占用标签避让区
+	assert.ok(tpl.includes('state._labelRects.push({ x: 12, y: lgy') && tpl.includes('state._tooltipBox'), '图例与浮层应预留避让区');
+	// 点击走线优先于点元件（命中走线直接 selectRoute 并返回）
+	const clickIdx = tpl.indexOf('canvas.addEventListener(\'click\'');
+	const clickBody = tpl.slice(clickIdx, clickIdx + 900);
+	assert.ok(clickBody.includes('hitTestRoute') && clickBody.includes('if (thit) { selectRoute(thit.tr); return; }'), '点击走线应优先单选走线');
+	// 版本
+	const ext = JSON.parse(fs.readFileSync(new URL('../extension.json', import.meta.url), 'utf8'));
+	assert.equal(ext.version, '1.6.0');
 });
