@@ -2186,6 +2186,16 @@
 			return (tr.net || '未命名网络') + ' · ' + trackLayerText(tr) + ' · 长 ' + Math.round(trackLengthMil(tr)) + ' mil · 宽 ' + Math.round(num(tr.w, 0)) + ' mil';
 		}
 		function trackTooltipAnchor(tr) {
+			if (isoActive()) {
+				var zt = isoTrackZ(tr), mw;
+				if (tr.kind === 'arc') {
+					var arcP = traceArcPoints(tr);
+					var mp = arcP[Math.floor(arcP.length / 2)] || arcP[0];
+					mw = [(mp.x - state.view.tx) / state.view.scale, (state.view.ty - mp.y) / state.view.scale];
+				} else mw = [(tr.x1 + tr.x2) / 2, (tr.y1 + tr.y2) / 2];
+				var qi = isoProj(mw[0], mw[1], zt);
+				return { x: qi.x, y: qi.y };
+			}
 			if (tr.kind === 'arc') {
 				var pts = traceArcPoints(tr);
 				return pts[Math.floor(pts.length / 2)] || pts[0];
@@ -2429,9 +2439,562 @@
 
 		}
 
+// ── 立体视角：真 3D 画布渲染（板厚 + 元件立体封装 + 分层铜箔 + 轨道旋转） ──
+		var ISO_PERSP = 1600;
+		var ISO_ZEXAG = 2.4;
+		var ISO_BOARD_T = 63; // 1.6mm 板厚（mil）
+		var ISO_HEIGHT = { qfp: 55, sop: 65, sot23: 45, sot223: 65, res: 32, cap: 32, chip: 32, ind: 40, diode: 45, led: 45, crystal: 40, usbc: 115, header: 250, terminal: 330, barrel: 200, switch: 130, buzzer: 280, fuse: 55, testpoint: 18, ic: 70 };
+		var ISO_BODY_COLOR = { qfp: '#1b1f25', sop: '#1b1f25', sot23: '#1b1f25', sot223: '#1b1f25', ic: '#1b1f25', res: '#202329', cap: '#b78650', chip: '#25282e', ind: '#2b2e35', diode: '#22252b', led: '#a9c2d0', crystal: '#a7afb8', usbc: '#a7afb8', header: '#181b1f', terminal: '#1f6b46', barrel: '#16181b', switch: '#23272e', buzzer: '#17191c', fuse: '#c9a227', testpoint: '#d4af37' };
+		function isoActive() { return !!(state.iso && !state.schematicMode); }
+		function isoInnerLayerKeys() {
+			var seen = {}, keys = [];
+			var arr = (state.routing && state.routing.tracks) || [];
+			for (var i = 0; i < arr.length; i++) {
+				var tr = arr[i];
+				if (tr && tr.lk === 'inner') { var k = String(tr.layer); if (!seen[k]) { seen[k] = 1; keys.push(k); } }
+			}
+			keys.sort(function (a, b) { return innerLayerIdx(a) - innerLayerIdx(b); });
+			return keys;
+		}
+		function isoInnerZMap() {
+			var hs = ISO_BOARD_T / 2, keys = isoInnerLayerKeys(), map = {};
+			for (var i = 0; i < keys.length; i++) {
+				var span = Math.max(1, keys.length - 1);
+				var t = keys.length <= 1 ? 0.5 : i / span;
+				map[keys[i]] = (-hs + 10) + ((hs - 10) - (-hs + 10)) * t;
+			}
+			return map;
+		}
+		function isoTrackZ(tr) {
+			var hs = ISO_BOARD_T / 2;
+			if (tr.lk === 'top') return hs + 1.6;
+			if (tr.lk === 'bottom') return -hs - 1.6;
+			var map = isoInnerZMap();
+			var z = map[String(tr.layer)];
+			return typeof z === 'number' ? z : 0;
+		}
+		function isoProj(wx, wy, zmil) {
+			var w = canvas._w || canvas.clientWidth || 10, h = canvas._h || canvas.clientHeight || 10;
+			var s = state.view.scale;
+			var lx = state.view.tx + wx * s, ly = state.view.ty - wy * s;
+			var k = 0.94;
+			var u = k * (lx - w / 2), v = k * (ly - h / 2), ww = num(zmil, 0) * s * ISO_ZEXAG;
+			var rx = num(state.isoRx, 32) * Math.PI / 180, ry = num(state.isoRy, -11) * Math.PI / 180;
+			var cosX = Math.cos(rx), sinX = Math.sin(rx), cosY = Math.cos(ry), sinY = Math.sin(ry);
+			var x1 = u * cosY + ww * sinY;
+			var z1a = -u * sinY + ww * cosY;
+			var y2 = v * cosX - z1a * sinX;
+			var z2 = v * sinX + z1a * cosX;
+			var p = ISO_PERSP;
+			var f = p / (p - z2);
+			if (!isFinite(f) || f <= 0.05) f = 0.05;
+			return { x: w / 2 + x1 * f, y: h / 2 + y2 * f, depth: z2, f: f };
+		}
+		// 屏幕本地坐标 → 立体场景中某个高度平面（zmil）上的画布平面坐标（反投影）
+		function isoUnproject(clientX, clientY, zmil) {
+			var sr = stage.getBoundingClientRect();
+			var w = canvas.clientWidth || canvas._w || 10, h = canvas.clientHeight || canvas._h || 10;
+			var lx = clientX - (sr.left + stage.clientLeft), ly = clientY - (sr.top + stage.clientTop);
+			var rx = num(state.isoRx, 32) * Math.PI / 180, ry = num(state.isoRy, -11) * Math.PI / 180;
+			var cosX = Math.cos(rx), sinX = Math.sin(rx), cosY = Math.cos(ry), sinY = Math.sin(ry);
+			var s = state.view.scale, k = 0.94, p = ISO_PERSP;
+			var w0 = num(zmil, 0) * s * ISO_ZEXAG;
+			var X = (lx - w / 2) / k, Y = (ly - h / 2) / k;
+			var M = X * sinY - Y * sinX * cosY, C = cosX * cosY;
+			var den = C * p - M;
+			if (!isFinite(den) || Math.abs(den) < 1e-6) return { x: lx, y: ly };
+			var z2 = (w0 - M) * p / den;
+			var A = (p - z2) / p;
+			var x1 = X * A, y2 = Y * A;
+			var z1a = -y2 * sinX + z2 * cosX;
+			var u = x1 * cosY - z1a * sinY;
+			var v = y2 * cosX + z2 * sinX;
+			return { x: w / 2 + u / k, y: h / 2 + v / k };
+		}
+		function pointerLocal(clientX, clientY) {
+			if (!isoActive()) {
+				var sr = stage.getBoundingClientRect();
+				return { x: clientX - (sr.left + stage.clientLeft), y: clientY - (sr.top + stage.clientTop) };
+			}
+			return isoUnproject(clientX, clientY, 0);
+		}
+		function pointerScreen(clientX, clientY) {
+			var sr = stage.getBoundingClientRect();
+			return { x: clientX - (sr.left + stage.clientLeft), y: clientY - (sr.top + stage.clientTop) };
+		}
+		function localToClient(sx, sy) {
+			var sr = stage.getBoundingClientRect();
+			return { x: sr.left + stage.clientLeft + sx, y: sr.top + stage.clientTop + sy };
+		}
+		function applyIsoTransform() {
+			canvas.style.transform = '';
+			canvas.classList.toggle('iso', !!state.iso);
+			var b = $('btnIso');
+			if (b) b.classList.toggle('on', !!state.iso);
+		}
+		function isoShade(hex, f) {
+			var m = /^#?([0-9a-f]{6})$/i.exec(hex || '');
+			if (!m) return hex;
+			var n = parseInt(m[1], 16);
+			var r = clamp(Math.round(((n >> 16) & 255) * f), 0, 255);
+			var g = clamp(Math.round(((n >> 8) & 255) * f), 0, 255);
+			var b = clamp(Math.round((n & 255) * f), 0, 255);
+			return 'rgb(' + r + ',' + g + ',' + b + ')';
+		}
+		function isoPolyPath(spts) {
+			ctx.beginPath();
+			ctx.moveTo(spts[0].x, spts[0].y);
+			for (var i = 1; i < spts.length; i++) ctx.lineTo(spts[i].x, spts[i].y);
+			ctx.closePath();
+		}
+		function isoConvexHull(pts) {
+			var p = pts.map(function (q) { return { x: q.x, y: q.y }; }).sort(function (a, b) { return a.x - b.x || a.y - b.y; });
+			function cross(o, a, b) { return (a.x - o.x) * (b.y - o.y) - (a.y - o.y) * (b.x - o.x); }
+			var lo = [], up = [], i;
+			for (i = 0; i < p.length; i++) { while (lo.length >= 2 && cross(lo[lo.length - 2], lo[lo.length - 1], p[i]) <= 0) lo.pop(); lo.push(p[i]); }
+			for (i = p.length - 1; i >= 0; i--) { while (up.length >= 2 && cross(up[up.length - 2], up[up.length - 1], p[i]) <= 0) up.pop(); up.push(p[i]); }
+			lo.pop(); up.pop();
+			return lo.concat(up);
+		}
+		function isoPolyArea(poly) {
+			var a = 0;
+			for (var i = 0, j = poly.length - 1; i < poly.length; j = i++) a += (poly[j].x * poly[i].y - poly[i].x * poly[j].y);
+			return a / 2;
+		}
+		function pointInPoly(px, py, poly) {
+			var inside = false;
+			for (var i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+				var xi = poly[i].x, yi = poly[i].y, xj = poly[j].x, yj = poly[j].y;
+				if (((yi > py) !== (yj > py)) && (px < (xj - xi) * (py - yi) / (yj - yi) + xi)) inside = !inside;
+			}
+			return inside;
+		}
+		function isoBoardOutline() {
+			var b = state.board, r = 26;
+			var centers = [[b.maxX - r, b.maxY - r, 90], [b.maxX - r, b.minY + r, 0], [b.minX + r, b.minY + r, -90], [b.minX + r, b.maxY - r, 180]];
+			var pts = [];
+			for (var i = 0; i < centers.length; i++) {
+				for (var k2 = 0; k2 < 5; k2++) {
+					var a = (centers[i][2] - k2 * 18) * Math.PI / 180;
+					pts.push([centers[i][0] + Math.cos(a) * r, centers[i][1] + Math.sin(a) * r]);
+				}
+			}
+			return pts;
+		}
+		function isoPickAt(sx, sy) {
+			var pk = state._isoPicks;
+			if (!pk) return { tr: null, comp: null };
+			var conn = state.selectedId ? ensureConn() : null;
+			if (conn && pk.tracks && pk.tracks.length) {
+				var best = null, bestD = Infinity;
+				for (var i = 0; i < pk.tracks.length; i++) {
+					var seg = pk.tracks[i];
+					var d = distPointSeg(sx, sy, seg.ax, seg.ay, seg.bx, seg.by);
+					var lim = clamp(seg.width * 0.5 + 3.5, 4.5, 10);
+					if (d <= lim && d < bestD) { bestD = d; best = seg; }
+				}
+				if (best) return { tr: best.tr, comp: null };
+			}
+			var bestC = null, bestZ = -Infinity, bestArea = Infinity;
+			var cs = pk.comps || [];
+			for (var j = 0; j < cs.length; j++) {
+				var it = cs[j];
+				if (!pointInPoly(sx, sy, it.poly)) continue;
+				if (it.depth > bestZ + 0.5 || (Math.abs(it.depth - bestZ) <= 0.5 && it.area < bestArea)) { bestZ = it.depth; bestArea = it.area; bestC = it.comp; }
+			}
+			return { tr: null, comp: bestC };
+		}
+		function drawIso3D() {
+			var w = canvas._w, h = canvas._h, dpr = canvas._dpr;
+			ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+			ctx.clearRect(0, 0, w, h);
+			if (!state.comps.length) return;
+			var s = state.view.scale;
+			var rx = num(state.isoRx, 32) * Math.PI / 180, ry = num(state.isoRy, -11) * Math.PI / 180;
+			var facing = Math.cos(rx) * Math.cos(ry);
+			var faceTop = facing >= 0;
+			var hs = ISO_BOARD_T / 2;
+			var picks = { comps: [], tracks: [] };
+			state._isoPicks = picks;
+			var selected = state.selectedId ? state.byId[state.selectedId] : null;
+			var conn = selected ? ensureConn() : null;
+			var idx = state.routeIdx || core.buildRouteIndex(state.routing);
+			var selNet = (state.selTrack && conn && conn.netSet[state.selTrack.net]) ? state.selTrack.net : null;
+			var connNets = {}, connCompIds = {};
+			if (conn) {
+				for (var cn = 0; cn < conn.nets.length; cn++) connNets[conn.nets[cn]] = 1;
+				for (var cc = 0; cc < conn.connected.length; cc++) connCompIds[String(conn.connected[cc].id)] = 1;
+			}
+			var lop = clamp(num(state.layerOpacity, 0.5), 0.05, 0.95);
+			var fam = getComputedStyle(document.body).fontFamily;
+			var outline = isoBoardOutline();
+			var innerZ = isoInnerZMap();
+			var innerKeys = isoInnerLayerKeys();
+
+			function fillPolySp(sp, fill, stroke, lw) {
+				isoPolyPath(sp);
+				ctx.fillStyle = fill; ctx.fill();
+				if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = lw || 1; ctx.stroke(); }
+			}
+			function drawBoardFace(z, alpha) {
+				var sp = [];
+				for (var i = 0; i < outline.length; i++) sp.push(isoProj(outline[i][0], outline[i][1], z));
+				isoPolyPath(sp);
+				var minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+				for (var j = 0; j < sp.length; j++) {
+					if (sp[j].x < minX) minX = sp[j].x;
+					if (sp[j].x > maxX) maxX = sp[j].x;
+					if (sp[j].y < minY) minY = sp[j].y;
+					if (sp[j].y > maxY) maxY = sp[j].y;
+				}
+				var g = ctx.createLinearGradient(minX, minY, maxX, maxY);
+				g.addColorStop(0, 'rgba(18, 62, 108, ' + alpha + ')');
+				g.addColorStop(0.5, 'rgba(10, 38, 70, ' + alpha + ')');
+				g.addColorStop(1, 'rgba(14, 52, 94, ' + alpha + ')');
+				ctx.fillStyle = g; ctx.fill();
+				ctx.strokeStyle = 'rgba(56, 242, 255, 0.72)'; ctx.lineWidth = 1.2; ctx.stroke();
+			}
+			function drawBoardSide() {
+				var quads = [];
+				for (var i = 0; i < outline.length; i++) {
+					var p0 = outline[i], p1 = outline[(i + 1) % outline.length];
+					var q0t = isoProj(p0[0], p0[1], hs), q1t = isoProj(p1[0], p1[1], hs);
+					var q1b = isoProj(p1[0], p1[1], -hs), q0b = isoProj(p0[0], p0[1], -hs);
+					var depth = (q0t.depth + q1t.depth + q1b.depth + q0b.depth) / 4;
+					quads.push({ pts: [q0t, q1t, q1b, q0b], depth: depth });
+				}
+				quads.sort(function (a, b) { return a.depth - b.depth; });
+				for (var k = 0; k < quads.length; k++) {
+					isoPolyPath(quads[k].pts);
+					ctx.fillStyle = 'rgba(7, 28, 50, 0.96)'; ctx.fill();
+					ctx.strokeStyle = 'rgba(56, 242, 255, 0.28)'; ctx.lineWidth = 0.8; ctx.stroke();
+				}
+				var edgePts = [];
+				var zEdge = faceTop ? hs : -hs;
+				for (var e = 0; e < outline.length; e++) edgePts.push(isoProj(outline[e][0], outline[e][1], zEdge));
+				isoPolyPath(edgePts);
+				ctx.strokeStyle = 'rgba(120, 220, 255, 0.55)'; ctx.lineWidth = 1.2; ctx.stroke();
+			}
+			function drawFilm(z, r, g2, b, alpha) {
+				var sp = [];
+				for (var i = 0; i < outline.length; i++) sp.push(isoProj(outline[i][0], outline[i][1], z));
+				fillPolySp(sp, 'rgba(' + r + ',' + g2 + ',' + b + ',' + alpha + ')', 'rgba(' + r + ',' + g2 + ',' + b + ',' + Math.min(1, alpha + 0.25) + ')', 1);
+			}
+			function drawOneTrack(tr, z, pickable) {
+				if (tr.lk === 'top' && !state.showTopLayer) return;
+				if (tr.lk === 'bottom' && !state.showBottomLayer) return;
+				var isHover = (tr === state.hoverTrack);
+				var inConn = !!(conn && connNets[tr.net]);
+				var isSelNet = !!(selNet && tr.net === selNet);
+				var baseA;
+				if (selNet) baseA = isSelNet ? 1 : 0.16;
+				else if (conn) baseA = inConn ? 0.96 : 0.14;
+				else baseA = 0.42 + lop * 0.22;
+				var col = (isHover || isSelNet) ? trackHotColorOf(tr) : trackColorOf(tr);
+				var lw = clamp(num(tr.w, 8) * s * 0.95, 1.2, 7);
+				var ptsWorld = [];
+				if (tr.kind === 'arc') {
+					var spts = traceArcPoints(tr);
+					for (var i = 0; i < spts.length; i++) ptsWorld.push([(spts[i].x - state.view.tx) / s, (state.view.ty - spts[i].y) / s]);
+				} else {
+					ptsWorld = [[tr.x1, tr.y1], [tr.x2, tr.y2]];
+				}
+				var sp = [], fsum = 0;
+				for (var j = 0; j < ptsWorld.length; j++) {
+					var q = isoProj(ptsWorld[j][0], ptsWorld[j][1], z);
+					sp.push(q); fsum += q.f;
+				}
+				var fAvg = fsum / sp.length;
+				var lwPx = lw * fAvg;
+				ctx.save();
+				ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+				ctx.globalAlpha = baseA;
+				if (isSelNet || isHover) { ctx.shadowColor = col; ctx.shadowBlur = 7; }
+				ctx.beginPath(); ctx.moveTo(sp[0].x, sp[0].y);
+				for (var k2 = 1; k2 < sp.length; k2++) ctx.lineTo(sp[k2].x, sp[k2].y);
+				ctx.strokeStyle = 'rgba(2, 8, 14, 0.72)'; ctx.lineWidth = lwPx + 1.1; ctx.stroke();
+				ctx.shadowBlur = 0;
+				ctx.strokeStyle = col; ctx.lineWidth = lwPx + (isSelNet ? 1.1 : (isHover ? 0.8 : 0)); ctx.stroke();
+				ctx.restore();
+				if (pickable && conn && connNets[tr.net] && sp.length >= 2) {
+					for (var k3 = 1; k3 < sp.length; k3++) {
+						picks.tracks.push({ tr: tr, ax: sp[k3 - 1].x, ay: sp[k3 - 1].y, bx: sp[k3].x, by: sp[k3].y, width: lwPx, depth: (sp[k3 - 1].depth + sp[k3].depth) / 2 });
+					}
+				}
+			}
+			function drawTracksByKind(lk) {
+				var arr = (state.routing && state.routing.tracks) || [];
+				var pickable = !!conn;
+				for (var i = 0; i < arr.length; i++) {
+					var tr = arr[i];
+					if (!tr || tr.lk !== lk) continue;
+					drawOneTrack(tr, isoTrackZ(tr), pickable);
+				}
+			}
+			function drawInnerTracks(asc) {
+				if (!innerKeys.length) return;
+				var arr = (state.routing && state.routing.tracks) || [];
+				var pickable = !!conn;
+				var keys = asc ? innerKeys.slice() : innerKeys.slice().reverse();
+				for (var ki = 0; ki < keys.length; ki++) {
+					var z = innerZ[keys[ki]];
+					for (var i = 0; i < arr.length; i++) {
+						var tr = arr[i];
+						if (!tr || tr.lk !== 'inner' || String(tr.layer) !== keys[ki]) continue;
+						drawOneTrack(tr, z, pickable);
+					}
+				}
+			}
+			function drawVias(zSurf) {
+				var varr = (idx && idx.vias) || [];
+				for (var i = 0; i < varr.length; i++) {
+					var v = varr[i];
+					if (selNet && v.net !== selNet) continue;
+					var isHot = !!(selNet && v.net === selNet);
+					var q = isoProj(v.x, v.y, zSurf);
+					var tw = (idx.byNet && idx.byNet[v.net]) ? netTrackWidth(idx, v.net) : 8;
+					var r = Math.max(tw * s * 0.5 * q.f, 1.3) + (isHot ? 1.0 : 0);
+					ctx.save();
+					ctx.globalAlpha = isHot ? 1 : (selNet ? 0.3 : 0.88);
+					ctx.fillStyle = '#ffffff';
+					ctx.beginPath(); ctx.arc(q.x, q.y, r, 0, Math.PI * 2); ctx.fill();
+					ctx.restore();
+				}
+			}
+			function drawPlaneText(text, wx, wy, z, px, fill) {
+				var p0 = isoProj(wx, wy, z);
+				var dw = 50;
+				var px1 = isoProj(wx + dw, wy, z), py1 = isoProj(wx, wy - dw, z);
+				var ax = (px1.x - p0.x) / dw, ay = (px1.y - p0.y) / dw;
+				var bx = (py1.x - p0.x) / dw, by = (py1.y - p0.y) / dw;
+				var det = ax * by - bx * ay;
+				if (!isFinite(det) || Math.abs(det) < 0.006) return;
+				var fMil = px / Math.max(s, 0.001);
+				ctx.save();
+				ctx.transform(ax, ay, bx, by, p0.x, p0.y);
+				ctx.font = '600 ' + fMil + 'px ' + fam;
+				ctx.textAlign = 'left'; ctx.textBaseline = 'bottom';
+				ctx.lineWidth = 2.4 / Math.max(s, 0.001);
+				ctx.strokeStyle = 'rgba(3, 12, 22, 0.82)';
+				ctx.strokeText(text, 0, 0);
+				ctx.fillStyle = fill;
+				ctx.fillText(text, 0, 0);
+				ctx.restore();
+			}
+			function drawSilk(side) {
+				var z = side === 'top' ? hs + 2.2 : -hs - 2.2;
+				var col = side === 'top' ? 'rgba(216, 240, 255, 0.82)' : 'rgba(190, 224, 255, 0.72)';
+				for (var i = 0; i < state.comps.length; i++) {
+					var c = state.comps[i];
+					if (layerSideOf(c) !== side) continue;
+					var b = c.bbox;
+					if (b.w * s < 14 || b.h * s < 10) continue;
+					var txt = c.designator || '';
+					if (!txt) continue;
+					drawPlaneText(txt, b.x, b.y + b.h + 10, z, 9.5, col);
+				}
+			}
+			function drawCompBox(c, isVisibleSide) {
+				var b = c.bbox;
+				var side = layerSideOf(c);
+				var isSel = !!(selected && selected.id === c.id);
+				var isHover = state.hoverId === c.id;
+				var isConnComp = !!(conn && selected && c.id !== selected.id && connCompIds[String(c.id)]);
+				var kind = _pkgKind(c);
+				var ins = _bodyInset(kind, b.w, b.h);
+				var bx0 = b.x + ins.dx, by0 = b.y + ins.dy, bx1 = bx0 + ins.bw, by1 = by0 + ins.bh;
+				if (kind === 'res' || kind === 'cap' || kind === 'ind' || kind === 'chip' || kind === 'diode' || kind === 'led' || kind === 'fuse') {
+					bx0 = b.x + b.w * 0.12; bx1 = b.x + b.w * 0.88;
+					by0 = b.y + b.h * 0.12; by1 = b.y + b.h * 0.88;
+				}
+				var hMil = ISO_HEIGHT[kind] || 55;
+				var sign = side === 'top' ? 1 : -1;
+				var zBase = side === 'top' ? hs + 1.5 : -hs - 1.5;
+				var zOut = zBase + sign * hMil;
+				var baseCol = ISO_BODY_COLOR[kind] || '#22262c';
+				var dim = isVisibleSide ? 1 : 0.42;
+				// 引脚 / 焊盘（贴在板面）
+				var pins = c.pins || [];
+				if (isVisibleSide) {
+					var cxw = (bx0 + bx1) / 2, cyw = (by0 + by1) / 2;
+					ctx.save();
+					ctx.lineCap = 'round';
+					for (var pi = 0; pi < pins.length; pi++) {
+						var p = pins[pi];
+						if (typeof p.x !== 'number' || typeof p.y !== 'number') continue;
+						var pq = isoProj(p.x, p.y, zBase);
+						var pr = clamp(16 * s * pq.f, 1.2, 3.0);
+						var ddx = p.x - cxw, ddy = p.y - cyw;
+						var txk = ddx !== 0 ? (ins.bw / 2 + (b.w - ins.bw) * 0.22) / Math.abs(ddx) : Infinity;
+						var tyk = ddy !== 0 ? (ins.bh / 2 + (b.h - ins.bh) * 0.22) / Math.abs(ddy) : Infinity;
+						var tk = Math.min(txk, tyk);
+						if (isFinite(tk)) {
+							var eq = isoProj(cxw + ddx * tk, cyw + ddy * tk, zBase);
+							ctx.strokeStyle = 'rgba(196, 204, 214, ' + (conn && !isSel && !isConnComp ? 0.55 : 0.9) + ')';
+							ctx.lineWidth = clamp(10 * s * pq.f, 1.1, 2.2);
+							ctx.beginPath(); ctx.moveTo(eq.x, eq.y); ctx.lineTo(pq.x, pq.y); ctx.stroke();
+						}
+						ctx.beginPath(); ctx.arc(pq.x, pq.y, pr, 0, Math.PI * 2);
+						ctx.fillStyle = 'rgba(216, 181, 106, 0.95)'; ctx.fill();
+						ctx.strokeStyle = 'rgba(30, 20, 6, 0.6)'; ctx.lineWidth = 0.6; ctx.stroke();
+					}
+					ctx.restore();
+				}
+				var cornersW = [[bx0, by0], [bx1, by0], [bx1, by1], [bx0, by1]];
+				var qBase = [], qOut = [];
+				for (var ci2 = 0; ci2 < 4; ci2++) {
+					qBase.push(isoProj(cornersW[ci2][0], cornersW[ci2][1], zBase));
+					qOut.push(isoProj(cornersW[ci2][0], cornersW[ci2][1], zOut));
+				}
+				var sidesArr = [];
+				for (var si = 0; si < 4; si++) {
+					var nj = (si + 1) % 4;
+					var pts = [qBase[si], qBase[nj], qOut[nj], qOut[si]];
+					var depth = (qBase[si].depth + qBase[nj].depth + qOut[nj].depth + qOut[si].depth) / 4;
+					sidesArr.push({ pts: pts, depth: depth, shade: (si === 0 || si === 3) ? 0.68 : 0.5 });
+				}
+				sidesArr.sort(function (a, b2) { return a.depth - b2.depth; });
+				for (var sk = 0; sk < sidesArr.length; sk++) {
+					var qf = sidesArr[sk];
+					isoPolyPath(qf.pts);
+					ctx.globalAlpha = dim;
+					ctx.fillStyle = isoShade(baseCol, qf.shade);
+					ctx.fill();
+					ctx.strokeStyle = 'rgba(0, 0, 0, 0.5)'; ctx.lineWidth = 0.6; ctx.stroke();
+					ctx.globalAlpha = 1;
+				}
+				var outFaces = facing * sign > 0;
+				if (outFaces) {
+					isoPolyPath(qOut);
+					ctx.globalAlpha = dim;
+					ctx.fillStyle = isoShade(baseCol, kind === 'cap' ? 1.08 : 1.3);
+					ctx.fill();
+					if (kind === 'crystal' || kind === 'usbc' || kind === 'testpoint') {
+						ctx.strokeStyle = 'rgba(255,255,255,0.3)'; ctx.lineWidth = 1;
+						ctx.beginPath(); ctx.moveTo((qOut[0].x + qOut[1].x) / 2, (qOut[0].y + qOut[1].y) / 2); ctx.lineTo((qOut[2].x + qOut[3].x) / 2, (qOut[2].y + qOut[3].y) / 2); ctx.stroke();
+					}
+					ctx.strokeStyle = 'rgba(0, 0, 0, 0.45)'; ctx.lineWidth = 0.7; isoPolyPath(qOut); ctx.stroke();
+					ctx.globalAlpha = 1;
+				}
+				if (outFaces && isVisibleSide && (kind === 'qfp' || kind === 'sop')) {
+					var q1 = isoProj(bx0 + ins.bw * 0.14, by1 - ins.bh * 0.14, zOut);
+					ctx.beginPath(); ctx.arc(q1.x, q1.y, clamp(6 * s * q1.f, 1.0, 2.2), 0, Math.PI * 2);
+					ctx.fillStyle = 'rgba(200, 205, 210, 0.55)'; ctx.fill();
+				}
+				if (isVisibleSide && (isSel || isHover || isConnComp)) {
+					var oc = isSel ? '#38f2ff' : (isConnComp ? 'rgba(255, 205, 110, 0.95)' : 'rgba(255, 255, 255, 0.85)');
+					ctx.save();
+					ctx.strokeStyle = oc; ctx.lineWidth = isSel ? 1.8 : 1.3;
+					if (isSel) { ctx.shadowColor = oc; ctx.shadowBlur = 8; }
+					isoPolyPath(qOut); ctx.stroke();
+					ctx.shadowBlur = 0;
+					for (var vk = 0; vk < 4; vk++) {
+						ctx.beginPath(); ctx.moveTo(qBase[vk].x, qBase[vk].y); ctx.lineTo(qOut[vk].x, qOut[vk].y); ctx.stroke();
+					}
+					ctx.restore();
+				}
+				if (isVisibleSide) {
+					var hull = isoConvexHull(qBase.concat(qOut));
+					var cd = isoProj((bx0 + bx1) / 2, (by0 + by1) / 2, (zBase + zOut) / 2);
+					picks.comps.push({ comp: c, poly: hull, depth: cd.depth, area: Math.abs(isoPolyArea(hull)) });
+				}
+			}
+			function drawCompsPass(side, visible) {
+				var list = [];
+				for (var i = 0; i < state.comps.length; i++) {
+					var c = state.comps[i];
+					if (layerSideOf(c) !== side) continue;
+					var b = c.bbox;
+					var kind = _pkgKind(c);
+					var hMil = ISO_HEIGHT[kind] || 55;
+					var sign = side === 'top' ? 1 : -1;
+					var zBase = side === 'top' ? hs + 1.5 : -hs - 1.5;
+					var q = isoProj(b.x + b.w / 2, b.y + b.h / 2, zBase + sign * hMil * 0.5);
+					list.push({ c: c, depth: q.depth });
+				}
+				list.sort(function (a, b2) { return a.depth - b2.depth; });
+				for (var k = 0; k < list.length; k++) drawCompBox(list[k].c, visible);
+			}
+			function drawOverlays(visTop) {
+				var zs = visTop ? hs + 3.2 : -hs - 3.2;
+				if (state.activeNet) {
+					for (var ci = 0; ci < state.comps.length; ci++) {
+						var cc2 = state.comps[ci];
+						if ((layerSideOf(cc2) === 'top') !== visTop) continue;
+						var pins = cc2.diag && cc2.diag.pins ? cc2.diag.pins : [];
+						for (var pi = 0; pi < pins.length; pi++) {
+							var pp = pins[pi];
+							if (pp.net !== state.activeNet || typeof pp.x !== 'number' || typeof pp.y !== 'number') continue;
+							var q = isoProj(pp.x, pp.y, zs);
+							ctx.beginPath(); ctx.arc(q.x, q.y, 5.6, 0, Math.PI * 2);
+							ctx.strokeStyle = '#ffb14a'; ctx.lineWidth = 1.8; ctx.stroke();
+							ctx.beginPath(); ctx.arc(q.x, q.y, 2.0, 0, Math.PI * 2); ctx.fillStyle = '#ffe0b8'; ctx.fill();
+						}
+					}
+				}
+				if (state.stepMarkers && selected && state.stepMap && state.stepMap.length) {
+					for (var si2 = 0; si2 < state.stepMap.length; si2++) {
+						var st2 = state.stepMap[si2];
+						if (!st2 || !st2.matched) continue;
+						var coords2 = stepCoords(selected, st2, true);
+						if (!coords2.length) continue;
+						var act2 = state.activeStep === si2;
+						var dn2 = isStepDone(selected, si2);
+						for (var c3 = 0; c3 < coords2.length; c3++) {
+							var qs = isoProj(coords2[c3].x, coords2[c3].y, zs);
+							ctx.beginPath(); ctx.arc(qs.x, qs.y, act2 ? 10 : 6.5, 0, Math.PI * 2);
+							ctx.strokeStyle = dn2 ? 'rgba(57,230,160,.95)' : (act2 ? '#38f2ff' : 'rgba(255,177,74,.95)');
+							ctx.lineWidth = act2 ? 2.2 : 1.5; ctx.stroke();
+						}
+						var anc0 = isoProj(coords2[0].x, coords2[0].y, zs);
+						var bx2 = anc0.x - 9, by2 = anc0.y - 18;
+						ctx.beginPath(); ctx.arc(bx2, by2, 8.5, 0, Math.PI * 2);
+						ctx.fillStyle = dn2 ? 'rgba(57,230,160,.95)' : (act2 ? '#38f2ff' : '#ffb14a'); ctx.fill();
+						ctx.fillStyle = '#04121c';
+						ctx.font = '700 10px ' + fam;
+						ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+						ctx.fillText(String(si2 + 1), bx2, by2 + 0.5);
+						ctx.textAlign = 'start'; ctx.textBaseline = 'alphabetic';
+					}
+				}
+			}
+
+			if (faceTop) {
+				drawCompsPass('bottom', false);
+				drawBoardFace(-hs, 0.62);
+				drawTracksByKind('bottom');
+				if (state.showBottomLayer) drawFilm(-hs - 0.4, 58, 146, 255, lop * 0.26);
+				drawBoardSide();
+				drawInnerTracks(true);
+				drawBoardFace(hs, 0.42);
+				if (state.showTopLayer) drawFilm(hs + 0.4, 255, 82, 82, lop * 0.22);
+				drawTracksByKind('top');
+				drawVias(hs + 2.4);
+				drawSilk('top');
+				drawCompsPass('top', true);
+				drawOverlays(true);
+			} else {
+				drawCompsPass('top', false);
+				drawBoardFace(hs, 0.62);
+				drawTracksByKind('top');
+				if (state.showTopLayer) drawFilm(hs + 0.4, 255, 82, 82, lop * 0.22);
+				drawBoardSide();
+				drawInnerTracks(false);
+				drawBoardFace(-hs, 0.42);
+				if (state.showBottomLayer) drawFilm(-hs - 0.4, 58, 146, 255, lop * 0.26);
+				drawTracksByKind('bottom');
+				drawVias(-hs - 2.4);
+				drawSilk('bottom');
+				drawCompsPass('bottom', true);
+				drawOverlays(false);
+			}
+			syncRouteTip();
+		}
+
 		function draw() {
 			if (!state.view.ready) fitView();
 			resizeCanvas();
+			if (isoActive()) { drawIso3D(); return; }
 			var w = canvas._w, h = canvas._h, dpr = canvas._dpr;
 			ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 			ctx.clearRect(0, 0, w, h);
@@ -3702,53 +4265,6 @@
 			if (isPower) renderPowerTree(); else renderList();
 		}
 
-		// ── 立体视角：真正的 3D 轨道旋转（围绕画布中心，任意方向拖拽旋转） ──
-		var ISO_PERSP = 1600;
-		function isoTransformCss() {
-			var k = num(state.isoScl, 0.9);
-			return 'perspective(' + ISO_PERSP + 'px) rotateX(' + num(state.isoRx, 32).toFixed(2) + 'deg) rotateY(' + num(state.isoRy, -11).toFixed(2) + 'deg) scale(' + k + ')';
-		}
-		function applyIsoTransform() {
-			canvas.style.transform = state.iso ? isoTransformCss() : '';
-			canvas.classList.toggle('iso', !!state.iso);
-			var b = $('btnIso');
-			if (b) b.classList.toggle('on', !!state.iso);
-		}
-		// 客户端坐标 → 画布未变换前的本地坐标（立体视角下做反向透视/旋转，保证点击、悬停、坐标读数仍然准确）
-		function pointerLocal(clientX, clientY) {
-			var sr = stage.getBoundingClientRect();
-			var w = canvas.clientWidth || canvas._w || 10, h = canvas.clientHeight || canvas._h || 10;
-			var lx = clientX - (sr.left + stage.clientLeft), ly = clientY - (sr.top + stage.clientTop);
-			if (!state.iso) return { x: lx, y: ly };
-			var rx = num(state.isoRx, 32) * Math.PI / 180, ry = num(state.isoRy, -11) * Math.PI / 180;
-			var k = num(state.isoScl, 0.9), p = ISO_PERSP;
-			var X = lx - w / 2, Y = ly - h / 2;
-			var cosX = Math.cos(rx), sinX = Math.sin(rx), cosY = Math.cos(ry), sinY = Math.sin(ry);
-			var a = k * cosY, b = k * sinY * sinX, c = k * cosX, d = -k * sinY * cosX, e = k * sinX;
-			var A1 = p * a + X * d, B1 = X * e, C1 = X * p;
-			var A2 = Y * d + p * b, B2 = Y * e + p * c, C2 = Y * p;
-			var det = A1 * B2 - B1 * A2;
-			if (!isFinite(det) || Math.abs(det) < 1e-6) return { x: lx, y: ly };
-			var u = (C1 * B2 - B1 * C2) / det;
-			var v = (A1 * C2 - C1 * A2) / det;
-			return { x: w / 2 + u, y: h / 2 + v };
-		}
-		// 画布本地坐标 → 客户端坐标（立体视角下把走线浮框贴到旋转后的真实位置）
-		function localToClient(sx, sy) {
-			var sr = stage.getBoundingClientRect();
-			var w = canvas.clientWidth || canvas._w || 10, h = canvas.clientHeight || canvas._h || 10;
-			var ox = sr.left + stage.clientLeft, oy = sr.top + stage.clientTop;
-			if (!state.iso) return { x: ox + sx, y: oy + sy };
-			var rx = num(state.isoRx, 32) * Math.PI / 180, ry = num(state.isoRy, -11) * Math.PI / 180;
-			var k = num(state.isoScl, 0.9), p = ISO_PERSP;
-			var u = sx - w / 2, v = sy - h / 2;
-			var cosX = Math.cos(rx), sinX = Math.sin(rx), cosY = Math.cos(ry), sinY = Math.sin(ry);
-			var x1 = k * u * cosY, y1 = k * v, z1 = -k * u * sinY;
-			var y2 = y1 * cosX - z1 * sinX, z2 = y1 * sinX + z1 * cosX;
-			var f = p / (p - z2);
-			return { x: ox + w / 2 + x1 * f, y: oy + h / 2 + y2 * f };
-		}
-
 		var drag = { on: false, x: 0, y: 0, moved: 0, tx: 0, ty: 0, rx: 0, ry: 0, id: null };
 
 		canvas.addEventListener('pointerdown', function (e) {
@@ -3764,11 +4280,11 @@
 				var dx = e.clientX - drag.x, dy = e.clientY - drag.y;
 				drag.moved = Math.max(drag.moved, Math.abs(dx) + Math.abs(dy));
 				if (drag.moved > 4) {
-					if (state.iso) {
+					if (isoActive()) {
 						// 立体视角：围绕画布中心做 3D 轨道旋转（左右可 360° 转，上下俯仰 -88°~88° 覆盖全方位视角）
 						state.isoRy = drag.ry + dx * 0.42;
 						state.isoRx = clamp(drag.rx - dy * 0.42, -88, 88);
-						canvas.style.transform = isoTransformCss();
+						draw();
 					} else {
 						state.view.tx = drag.tx + dx; state.view.ty = drag.ty + dy;
 						draw();
@@ -3776,15 +4292,27 @@
 				}
 				return;
 			}
-			var pt = pointerLocal(e.clientX, e.clientY);
-			var sx = pt.x, sy = pt.y;
-			var connH = state.selectedId ? ensureConn() : null;
-			var thit = connH ? hitTestRoute(sx, sy, connH) : null;
-			var th = thit ? thit.tr : null;
-			var hit = th ? null : hitTest(sx, sy);
+			var th = null, hit = null, wx, wy;
+			if (isoActive()) {
+				var sp = pointerScreen(e.clientX, e.clientY);
+				var pk = isoPickAt(sp.x, sp.y);
+				th = pk.tr;
+				hit = th ? null : pk.comp;
+				var zq = th ? isoTrackZ(th) : (hit ? (layerSideOf(hit) === 'top' ? 1 : -1) * (ISO_BOARD_T / 2 + 1.5 + (ISO_HEIGHT[_pkgKind(hit)] || 55)) : 0);
+				var ptI = isoUnproject(e.clientX, e.clientY, zq);
+				wx = (ptI.x - state.view.tx) / state.view.scale;
+				wy = (state.view.ty - ptI.y) / state.view.scale;
+			} else {
+				var pt = pointerLocal(e.clientX, e.clientY);
+				var sx = pt.x, sy = pt.y;
+				var connH = state.selectedId ? ensureConn() : null;
+				var thit = connH ? hitTestRoute(sx, sy, connH) : null;
+				th = thit ? thit.tr : null;
+				hit = th ? null : hitTest(sx, sy);
+				wx = (sx - state.view.tx) / state.view.scale;
+				wy = (state.view.ty - sy) / state.view.scale;
+			}
 			var hid = hit ? hit.id : null;
-			var wx = (sx - state.view.tx) / state.view.scale;
-			var wy = (state.view.ty - sy) / state.view.scale;
 			$('coord').textContent = (th ? (state.schematicMode ? '连线 · ' : '走线 · ') + (th.net || '未命名') + ' · ' + trackLayerText(th.lk) + ' · ' : (hit ? (hit.designator || '元件') + ' · ' : '')) + 'X ' + wx.toFixed(0) + '  Y ' + wy.toFixed(0) + (state.schematicMode ? '（10mil/格）' : ' mil');
 			if (th !== state.hoverTrack || hid !== state.hoverId) {
 				state.hoverTrack = th;
@@ -3801,13 +4329,21 @@
 		});
 		canvas.addEventListener('click', function (e) {
 			if (drag.moved > 4) return;
-			var pt = pointerLocal(e.clientX, e.clientY);
-			var sx = pt.x, sy = pt.y;
+			var thit = null, hit = null;
+			if (isoActive()) {
+				var sp = pointerScreen(e.clientX, e.clientY);
+				var pk = isoPickAt(sp.x, sp.y);
+				if (pk.tr) thit = { tr: pk.tr };
+				else hit = pk.comp;
+			} else {
+				var pt = pointerLocal(e.clientX, e.clientY);
+				var sx = pt.x, sy = pt.y;
+				var connC = state.selectedId ? ensureConn() : null;
+				thit = connC ? hitTestRoute(sx, sy, connC) : null;
+				if (!thit) hit = hitTest(sx, sy);
+			}
 			// 走线画在元件之上：点在走线上时优先单选这条走线并高亮
-			var connC = state.selectedId ? ensureConn() : null;
-			var thit = connC ? hitTestRoute(sx, sy, connC) : null;
 			if (thit) { selectRoute(thit.tr); return; }
-			var hit = hitTest(sx, sy);
 			if (hit) {
 				if (state.selTrack) { state.selTrack = null; draw(); }
 				state.lastEdaSel = hit.primitiveId; select(hit.id, { locate: state.edaOk && !state.previewMode });
@@ -3820,7 +4356,7 @@
 			$('coord').textContent = '—';
 		});
 		canvas.addEventListener('dblclick', function () {
-			if (state.iso) { state.isoRx = 32; state.isoRy = -11; canvas.style.transform = isoTransformCss(); }
+			if (isoActive()) { state.isoRx = 32; state.isoRy = -11; }
 			fitView(); draw();
 		});
 		canvas.addEventListener('wheel', function (e) {
@@ -4112,7 +4648,7 @@
 				if (typeof state.isoRy !== 'number' || !isFinite(state.isoRy)) state.isoRy = -11;
 			}
 			applyIsoTransform();
-			if (state.iso) setStatus('● 立体视角 · 按住画布拖动可围绕中心全方位旋转', 'ok', '左右拖 = 绕竖轴 360° 旋转 · 上下拖 = 俯仰翻转 · 双击复位');
+			if (state.iso) setStatus('● 立体视角 · 真实 3D 板厚与元件立体封装', 'ok', '按住画布拖动 = 绕中心 360° 旋转 / 俯仰翻转 · 滚轮缩放 · 双击复位');
 			else setStatus('已退出立体视角 · 回到平面视图', 'ok', '按住拖动为平移');
 			draw();
 		});
