@@ -148,8 +148,8 @@
 		.layer-ctl input[type="range"] { width: 96px; accent-color: #7fc8ff; cursor: pointer; margin: 0; }
 		.layer-ctl b { color: var(--accent); font-weight: 600; min-width: 30px; text-align: right; }
 		#board { position: absolute; inset: 0; width: 100%; height: 100%; display: block; cursor: grab; touch-action: none; transition: transform .35s ease; transform-origin: 50% 50%; }
-		#board.drag { cursor: grabbing; }
-		#board.iso { transform: perspective(1600px) rotateX(32deg) rotateZ(-11deg) scale(0.95); filter: drop-shadow(0 22px 22px rgba(0, 0, 0, 0.55)); }
+		#board.drag { cursor: grabbing; transition: none; }
+		#board.iso { filter: drop-shadow(0 22px 22px rgba(0, 0, 0, 0.55)); }
 		.stage .corner { position: absolute; width: 14px; height: 14px; border-color: var(--accent); border-style: solid; opacity: .65; pointer-events: none; }
 		.corner.tl { left: 6px; top: 6px; border-width: 1px 0 0 1px; }
 		.corner.tr { right: 6px; top: 6px; border-width: 1px 1px 0 0; }
@@ -375,7 +375,7 @@
 				<button class="btn" id="btnPopout" title="弹出为独立窗口：脱离嘉立创EDA 窗口，可拖到窗口外或另一块屏幕，仍与 EDA 实时联动">⧉ 独立窗口</button>
 				<button class="btn" id="btnRefresh" title="重新读取当前 PCB 元件">刷新</button>
 				<button class="btn" id="btnFit" title="适应窗口">适应</button>
-				<button class="btn" id="btnIso" title="切换立体俯视">立体视角</button>
+				<button class="btn" id="btnIso" title="立体视角：按住画布拖动可围绕中心全方位旋转，双击复位">立体视角</button>
 				<div class="split" id="reportSplit">
 					<button class="btn" id="btnReport" title="导出整板诊断报告（Markdown 维修工单 + 板图 PNG，含已测进度与维修笔记）；点右侧箭头可选精简或全量">导出报告 ▾</button>
 					<div class="pop" id="reportMenu">
@@ -410,7 +410,7 @@
 						<input type="range" id="layerOpacity" min="5" max="95" step="1" value="50" title="拖动调节图层透明度：数值越大越透明，数值越小越明显">
 						<b id="layerOpacityVal">50%</b>
 					</div>
-					<div class="hint" id="hint">点元件看作用与判断 · 表层淡红透明 / 底层淡蓝透明（右上角可开关图层、拖滑块调透明度）· 选中即画出实际走线，点线路高亮整条线（同色更亮更艳）· 滚轮缩放/拖拽</div>
+					<div class="hint" id="hint">点元件看作用与判断 · 表层淡红透明 / 底层淡蓝透明（右上角可开关图层、拖滑块调透明度）· 选中即画出实际走线，点线路高亮整条线（同色更亮更艳）· 滚轮缩放/拖拽 · 立体视角下拖拽旋转</div>
 					<div class="overlay-msg" id="overlayMsg"></div>
 				</div>
 			</section>
@@ -538,6 +538,10 @@
 			view: { scale: 1, tx: 0, ty: 0, ready: false },
 			board: { minX: -1000, maxX: 1000, minY: -1000, maxY: 1000, w: 2000, h: 2000 },
 			iso: false,
+			// 立体视角：绕画布中心轨道旋转（isoRx=俯仰，isoRy=左右旋转 360°，isoScl=整块画布 3D 缩放）
+			isoRx: 32,
+			isoRy: -11,
+			isoScl: 0.9,
 			// 透明图层：表层(淡红) / 底层(淡蓝)，透明度由右上角滑块调节（0.05 极淡 ~ 0.95 最明显）
 			layerOpacity: 0.5,
 			showTopLayer: true,
@@ -2250,8 +2254,8 @@
 			if (!state.tipPos || !state.tipPos.user) {
 				// 初始位置贴近所点走线（换算为整个窗口坐标），之后可拖到窗口任意位置
 				var anc = trackTooltipAnchor(state.selTrack);
-				var rc = canvas.getBoundingClientRect();
-				var p0 = tipClamp(rc.left + anc.x + 12, rc.top + anc.y - 36);
+				var ap = localToClient(anc.x, anc.y);
+				var p0 = tipClamp(ap.x + 12, ap.y - 36);
 				state.tipPos = { x: p0.x, y: p0.y, user: false };
 			} else {
 				var p1 = tipClamp(state.tipPos.x, state.tipPos.y);
@@ -3698,27 +3702,82 @@
 			if (isPower) renderPowerTree(); else renderList();
 		}
 
-		var drag = { on: false, x: 0, y: 0, moved: 0, tx: 0, ty: 0, id: null };
+		// ── 立体视角：真正的 3D 轨道旋转（围绕画布中心，任意方向拖拽旋转） ──
+		var ISO_PERSP = 1600;
+		function isoTransformCss() {
+			var k = num(state.isoScl, 0.9);
+			return 'perspective(' + ISO_PERSP + 'px) rotateX(' + num(state.isoRx, 32).toFixed(2) + 'deg) rotateY(' + num(state.isoRy, -11).toFixed(2) + 'deg) scale(' + k + ')';
+		}
+		function applyIsoTransform() {
+			canvas.style.transform = state.iso ? isoTransformCss() : '';
+			canvas.classList.toggle('iso', !!state.iso);
+			var b = $('btnIso');
+			if (b) b.classList.toggle('on', !!state.iso);
+		}
+		// 客户端坐标 → 画布未变换前的本地坐标（立体视角下做反向透视/旋转，保证点击、悬停、坐标读数仍然准确）
+		function pointerLocal(clientX, clientY) {
+			var sr = stage.getBoundingClientRect();
+			var w = canvas.clientWidth || canvas._w || 10, h = canvas.clientHeight || canvas._h || 10;
+			var lx = clientX - (sr.left + stage.clientLeft), ly = clientY - (sr.top + stage.clientTop);
+			if (!state.iso) return { x: lx, y: ly };
+			var rx = num(state.isoRx, 32) * Math.PI / 180, ry = num(state.isoRy, -11) * Math.PI / 180;
+			var k = num(state.isoScl, 0.9), p = ISO_PERSP;
+			var X = lx - w / 2, Y = ly - h / 2;
+			var cosX = Math.cos(rx), sinX = Math.sin(rx), cosY = Math.cos(ry), sinY = Math.sin(ry);
+			var a = k * cosY, b = k * sinY * sinX, c = k * cosX, d = -k * sinY * cosX, e = k * sinX;
+			var A1 = p * a + X * d, B1 = X * e, C1 = X * p;
+			var A2 = Y * d + p * b, B2 = Y * e + p * c, C2 = Y * p;
+			var det = A1 * B2 - B1 * A2;
+			if (!isFinite(det) || Math.abs(det) < 1e-6) return { x: lx, y: ly };
+			var u = (C1 * B2 - B1 * C2) / det;
+			var v = (A1 * C2 - C1 * A2) / det;
+			return { x: w / 2 + u, y: h / 2 + v };
+		}
+		// 画布本地坐标 → 客户端坐标（立体视角下把走线浮框贴到旋转后的真实位置）
+		function localToClient(sx, sy) {
+			var sr = stage.getBoundingClientRect();
+			var w = canvas.clientWidth || canvas._w || 10, h = canvas.clientHeight || canvas._h || 10;
+			var ox = sr.left + stage.clientLeft, oy = sr.top + stage.clientTop;
+			if (!state.iso) return { x: ox + sx, y: oy + sy };
+			var rx = num(state.isoRx, 32) * Math.PI / 180, ry = num(state.isoRy, -11) * Math.PI / 180;
+			var k = num(state.isoScl, 0.9), p = ISO_PERSP;
+			var u = sx - w / 2, v = sy - h / 2;
+			var cosX = Math.cos(rx), sinX = Math.sin(rx), cosY = Math.cos(ry), sinY = Math.sin(ry);
+			var x1 = k * u * cosY, y1 = k * v, z1 = -k * u * sinY;
+			var y2 = y1 * cosX - z1 * sinX, z2 = y1 * sinX + z1 * cosX;
+			var f = p / (p - z2);
+			return { x: ox + w / 2 + x1 * f, y: oy + h / 2 + y2 * f };
+		}
+
+		var drag = { on: false, x: 0, y: 0, moved: 0, tx: 0, ty: 0, rx: 0, ry: 0, id: null };
 
 		canvas.addEventListener('pointerdown', function (e) {
 			if (e.button !== 0) return;
 			drag.on = true; drag.moved = 0; drag.x = e.clientX; drag.y = e.clientY;
 			drag.tx = state.view.tx; drag.ty = state.view.ty;
+			drag.rx = num(state.isoRx, 32); drag.ry = num(state.isoRy, -11);
 			canvas.classList.add('drag');
 			try { canvas.setPointerCapture(e.pointerId); } catch (er) {}
 		});
 		canvas.addEventListener('pointermove', function (e) {
-			var r = canvas.getBoundingClientRect();
 			if (drag.on) {
 				var dx = e.clientX - drag.x, dy = e.clientY - drag.y;
 				drag.moved = Math.max(drag.moved, Math.abs(dx) + Math.abs(dy));
 				if (drag.moved > 4) {
-					state.view.tx = drag.tx + dx; state.view.ty = drag.ty + dy;
-					draw();
+					if (state.iso) {
+						// 立体视角：围绕画布中心做 3D 轨道旋转（左右可 360° 转，上下俯仰 -88°~88° 覆盖全方位视角）
+						state.isoRy = drag.ry + dx * 0.42;
+						state.isoRx = clamp(drag.rx - dy * 0.42, -88, 88);
+						canvas.style.transform = isoTransformCss();
+					} else {
+						state.view.tx = drag.tx + dx; state.view.ty = drag.ty + dy;
+						draw();
+					}
 				}
 				return;
 			}
-			var sx = e.clientX - r.left, sy = e.clientY - r.top;
+			var pt = pointerLocal(e.clientX, e.clientY);
+			var sx = pt.x, sy = pt.y;
 			var connH = state.selectedId ? ensureConn() : null;
 			var thit = connH ? hitTestRoute(sx, sy, connH) : null;
 			var th = thit ? thit.tr : null;
@@ -3742,8 +3801,8 @@
 		});
 		canvas.addEventListener('click', function (e) {
 			if (drag.moved > 4) return;
-			var rc = canvas.getBoundingClientRect();
-			var sx = e.clientX - rc.left, sy = e.clientY - rc.top;
+			var pt = pointerLocal(e.clientX, e.clientY);
+			var sx = pt.x, sy = pt.y;
 			// 走线画在元件之上：点在走线上时优先单选这条走线并高亮
 			var connC = state.selectedId ? ensureConn() : null;
 			var thit = connC ? hitTestRoute(sx, sy, connC) : null;
@@ -3760,12 +3819,15 @@
 			if (state.hoverId || state.hoverTrack) { state.hoverId = null; state.hoverTrack = null; draw(); }
 			$('coord').textContent = '—';
 		});
-		canvas.addEventListener('dblclick', function () { fitView(); draw(); });
+		canvas.addEventListener('dblclick', function () {
+			if (state.iso) { state.isoRx = 32; state.isoRy = -11; canvas.style.transform = isoTransformCss(); }
+			fitView(); draw();
+		});
 		canvas.addEventListener('wheel', function (e) {
 			e.preventDefault();
 			var k = e.deltaY < 0 ? 1.12 : 1 / 1.12;
 			var ns = clamp(state.view.scale * k, 0.03, 12);
-			var rw = canvas.getBoundingClientRect(); var sx = e.clientX - rw.left, sy = e.clientY - rw.top;
+			var pt = pointerLocal(e.clientX, e.clientY); var sx = pt.x, sy = pt.y;
 			var wx = (sx - state.view.tx) / state.view.scale;
 			var wy = (state.view.ty - sy) / state.view.scale;
 			state.view.scale = ns;
@@ -4045,8 +4107,14 @@
 		$('btnFit').addEventListener('click', function () { fitView(); draw(); });
 		$('btnIso').addEventListener('click', function () {
 			state.iso = !state.iso;
-			canvas.classList.toggle('iso', state.iso);
-			$('btnIso').classList.toggle('on', state.iso);
+			if (state.iso) {
+				if (typeof state.isoRx !== 'number' || !isFinite(state.isoRx)) state.isoRx = 32;
+				if (typeof state.isoRy !== 'number' || !isFinite(state.isoRy)) state.isoRy = -11;
+			}
+			applyIsoTransform();
+			if (state.iso) setStatus('● 立体视角 · 按住画布拖动可围绕中心全方位旋转', 'ok', '左右拖 = 绕竖轴 360° 旋转 · 上下拖 = 俯仰翻转 · 双击复位');
+			else setStatus('已退出立体视角 · 回到平面视图', 'ok', '按住拖动为平移');
+			draw();
 		});
 		$('btnRefresh').addEventListener('click', function () { refresh(); });
 		$('btnPopout').addEventListener('click', function () { popOutDetached(); });
@@ -4375,9 +4443,9 @@
 				var el = $('modeTag');
 				var hintEl = $('hint');
 				if (state.schematicMode) {
-					if (hintEl) hintEl.textContent = '点元件看作用与判断 · 选中即按网络用直线连接相连元件（青绿色，点线高亮整条网络），信息框可拖到任意位置 · 右栏点网络名→高亮追踪 · 左上「电源树」看上电顺序 · 滚轮缩放/拖拽';
+					if (hintEl) hintEl.textContent = '点元件看作用与判断 · 选中即按网络用直线连接相连元件（青绿色，点线高亮整条网络），信息框可拖到任意位置 · 右栏点网络名→高亮追踪 · 左上「电源树」看上电顺序 · 滚轮缩放/拖拽 · 立体视角下拖拽旋转';
 				} else if (hintEl) {
-					hintEl.textContent = '点元件看作用与判断 · 选中即画出实际走线（顶层红/底层蓝），点线路高亮整条线（同色更亮更艳），信息框可拖到任意位置 · 右栏点网络名→高亮追踪 · 左上「电源树」看上电顺序 · 滚轮缩放/拖拽';
+					hintEl.textContent = '点元件看作用与判断 · 选中即画出实际走线（顶层红/底层蓝），点线路高亮整条线（同色更亮更艳），信息框可拖到任意位置 · 右栏点网络名→高亮追踪 · 左上「电源树」看上电顺序 · 滚轮缩放/拖拽 · 立体视角下拖拽旋转';
 				}
 				if (!el) return;
 				if (state.schematicMode) {

@@ -148,8 +148,8 @@
 		.layer-ctl input[type="range"] { width: 96px; accent-color: #7fc8ff; cursor: pointer; margin: 0; }
 		.layer-ctl b { color: var(--accent); font-weight: 600; min-width: 30px; text-align: right; }
 		#board { position: absolute; inset: 0; width: 100%; height: 100%; display: block; cursor: grab; touch-action: none; transition: transform .35s ease; transform-origin: 50% 50%; }
-		#board.drag { cursor: grabbing; }
-		#board.iso { transform: perspective(1600px) rotateX(32deg) rotateZ(-11deg) scale(0.95); filter: drop-shadow(0 22px 22px rgba(0, 0, 0, 0.55)); }
+		#board.drag { cursor: grabbing; transition: none; }
+		#board.iso { filter: drop-shadow(0 22px 22px rgba(0, 0, 0, 0.55)); }
 		.stage .corner { position: absolute; width: 14px; height: 14px; border-color: var(--accent); border-style: solid; opacity: .65; pointer-events: none; }
 		.corner.tl { left: 6px; top: 6px; border-width: 1px 0 0 1px; }
 		.corner.tr { right: 6px; top: 6px; border-width: 1px 1px 0 0; }
@@ -375,7 +375,7 @@
 				<button class="btn" id="btnPopout" title="弹出为独立窗口：脱离嘉立创EDA 窗口，可拖到窗口外或另一块屏幕，仍与 EDA 实时联动">⧉ 独立窗口</button>
 				<button class="btn" id="btnRefresh" title="重新读取当前 PCB 元件">刷新</button>
 				<button class="btn" id="btnFit" title="适应窗口">适应</button>
-				<button class="btn" id="btnIso" title="切换立体俯视">立体视角</button>
+				<button class="btn" id="btnIso" title="立体视角：按住画布拖动可围绕中心全方位旋转，双击复位">立体视角</button>
 				<div class="split" id="reportSplit">
 					<button class="btn" id="btnReport" title="导出整板诊断报告（Markdown 维修工单 + 板图 PNG，含已测进度与维修笔记）；点右侧箭头可选精简或全量">导出报告 ▾</button>
 					<div class="pop" id="reportMenu">
@@ -410,7 +410,7 @@
 						<input type="range" id="layerOpacity" min="5" max="95" step="1" value="50" title="拖动调节图层透明度：数值越大越透明，数值越小越明显">
 						<b id="layerOpacityVal">50%</b>
 					</div>
-					<div class="hint" id="hint">点元件看作用与判断 · 表层淡红透明 / 底层淡蓝透明（右上角可开关图层、拖滑块调透明度）· 选中即画出实际走线，点线路高亮整条线（同色更亮更艳）· 滚轮缩放/拖拽</div>
+					<div class="hint" id="hint">点元件看作用与判断 · 表层淡红透明 / 底层淡蓝透明（右上角可开关图层、拖滑块调透明度）· 选中即画出实际走线，点线路高亮整条线（同色更亮更艳）· 滚轮缩放/拖拽 · 立体视角下拖拽旋转</div>
 					<div class="overlay-msg" id="overlayMsg"></div>
 				</div>
 			</section>
@@ -2865,7 +2865,7 @@
 	global.AnatomyCore = API;
 })(typeof globalThis !== 'undefined' ? globalThis : this);
 		// 版本号由构建脚本从 extension.json 注入（scripts/build-iframe.mjs），避免手工改漏
-		var ANATOMY_VERSION = '1.13.0';
+		var ANATOMY_VERSION = '1.14.0';
 	</script>
 	<script>
 window.__ANATOMY_DEMO__ = {"boardName":"AX-7 参考板（离线演示 · 模拟数据）","components":[{"id":"c_u1","designator":"U1","name":"STM32F103C8T6","footprint":"LQFP-48_L7.0-W7.0","layer":1,"x":-1800,"y":500,"manufacturer":"ST","manufacturerId":"STM32F103C8T6","supplierId":"C8734","pins":[{"number":"1","net":"VBAT","x":-2000,"y":780},{"number":"8","net":"VDD_3V3","x":-1600,"y":780},{"number":"23","net":"VSS","x":-2000,"y":220},{"number":"32","net":"VDD_3V3","x":-1600,"y":220},{"number":"7","net":"NRST","x":-2200,"y":600},{"number":"5","net":"XTAL_IN","x":-2200,"y":400},{"number":"6","net":"XTAL_OUT","x":-2200,"y":300},{"number":"34","net":"SWDIO","x":-1400,"y":300},{"number":"37","net":"SWCLK","x":-1400,"y":400},{"number":"30","net":"UART1_TX","x":-1400,"y":600}]},{"id":"c_u2","designator":"U2","name":"AMS1117-3.3","footprint":"SOT-223","layer":1,"x":-3950,"y":1800,"manufacturer":"AMS","supplierId":"C6186","pins":[{"number":"1","net":"GND","x":-4030,"y":1720},{"number":"2","net":"VDD_3V3","x":-3950,"y":1680},{"number":"3","net":"VCC_5V","x":-3870,"y":1720},{"number":"4","net":"VDD_3V3","x":-3950,"y":1880}]},{"id":"c_u3","designator":"U3","name":"CH340C","footprint":"SOP-16","layer":1,"x":-3900,"y":-1400,"manufacturer":"WCH","supplierId":"C84681","pins":[{"number":"1","net":"GND","x":-4080,"y":-1520},{"number":"5","net":"USB_DP","x":-4080,"y":-1280},{"number":"6","net":"USB_DM","x":-4080,"y":-1340},{"number":"7","net":"USB_DP","x":-4080,"y":-1400},{"number":"8","net":"USB_DM","x":-4080,"y":-1460},{"number":"2","net":"UART_TX","x":-3720,"y":-1280},{"number":"3","net":"UART_RX","x":-3720,"y":-1340},{"number":"16","net":"VCC_5V","x":-3720,"y":-1520}]},{"id":"c_u4","designator":"U4","name":"TJA1050","footprint":"SO-8","layer":1,"x":2300,"y":1900,"manufacturer":"NXP","supplierId":"C12078","pins":[{"number":"1","net":"CAN_TX","x":2200,"y":2000},{"number":"2","net":"GND","x":2200,"y":1960},{"number":"3","net":"VCC_5V","x":2200,"y":1920},{"number":"4","net":"CAN_RX","x":2200,"y":1800},{"number":"6","net":"CANL","x":2400,"y":1800},{"number":"7","net":"CANH","x":2400,"y":2000},{"number":"8","net":"RS","x":2400,"y":1920}]},{"id":"c_u5","designator":"U5","name":"W25Q64JVSSIQ","footprint":"SOP-8","layer":1,"x":-1500,"y":-1050,"pins":[{"number":"1","net":"SPI_CS","x":-1600,"y":-990},{"number":"2","net":"SPI_MISO","x":-1600,"y":-1030},{"number":"5","net":"SPI_MOSI","x":-1600,"y":-1130},{"number":"6","net":"SPI_CLK","x":-1600,"y":-1170},{"number":"4","net":"GND","x":-1400,"y":-990},{"number":"8","net":"VDD_3V3","x":-1400,"y":-1170}]},{"id":"c_u6","designator":"U6","name":"MP1584EN","footprint":"SOIC-8","layer":1,"x":3100,"y":-1700,"pins":[{"number":"1","net":"VCC_12V","x":2980,"y":-1600},{"number":"2","net":"SW","x":2980,"y":-1660},{"number":"3","net":"GND","x":2980,"y":-1720},{"number":"4","net":"FB","x":2980,"y":-1780},{"number":"5","net":"EN","x":3220,"y":-1780},{"number":"8","net":"BST","x":3220,"y":-1600}]},{"id":"c_u7","designator":"U7","name":"LM358DR","footprint":"SOIC-8","layer":1,"x":-200,"y":2100,"pins":[{"number":"1","net":"OP_OUT1","x":-300,"y":2200},{"number":"2","net":"OP_IN1-","x":-300,"y":2160},{"number":"3","net":"OP_IN1+","x":-300,"y":2120},{"number":"4","net":"GND","x":-300,"y":2020},{"number":"8","net":"VCC_5V","x":-100,"y":2020}]},{"id":"c_u8","designator":"U8","name":"AT24C02","footprint":"SOP-8","layer":1,"x":-1600,"y":1900,"pins":[{"number":"1","net":"EEP_A0","x":-1700,"y":1980},{"number":"5","net":"I2C_SDA","x":-1700,"y":1840},{"number":"6","net":"I2C_SCL","x":-1700,"y":1800},{"number":"4","net":"GND","x":-1500,"y":1980},{"number":"8","net":"VDD_3V3","x":-1500,"y":1800}]},{"id":"c_u9","designator":"U9","name":"NE555","footprint":"SOP-8","layer":1,"x":900,"y":2250,"pins":[{"number":"2","net":"TRIG","x":800,"y":2180},{"number":"3","net":"BUZZ_OUT","x":800,"y":2260},{"number":"4","net":"VCC_5V","x":800,"y":2320},{"number":"1","net":"GND","x":1000,"y":2180}]},{"id":"c_q1","designator":"Q1","name":"AO3400A","footprint":"SOT-23","layer":1,"x":2050,"y":-650,"pins":[{"number":"1","net":"MOS_GATE","x":1980,"y":-600},{"number":"2","net":"GND","x":1980,"y":-700},{"number":"3","net":"LOAD_SW","x":2120,"y":-650}]},{"id":"c_q2","designator":"Q2","name":"S8050","footprint":"SOT-23","layer":1,"x":700,"y":-800,"pins":[{"number":"1","net":"BUZZ_DRV","x":630,"y":-750},{"number":"2","net":"GND","x":630,"y":-850},{"number":"3","net":"BUZZ_NEG","x":770,"y":-800}]},{"id":"c_d1","designator":"D1","name":"SS34","footprint":"SMA","layer":1,"x":2200,"y":-1700,"pins":[{"number":"1","net":"GND","x":2100,"y":-1700},{"number":"2","net":"SW","x":2300,"y":-1700}]},{"id":"c_d2","designator":"D2","name":"SMAJ5.0A","footprint":"SMA","layer":1,"x":-3400,"y":2400,"pins":[{"number":"1","net":"VCC_5V","x":-3500,"y":2400},{"number":"2","net":"GND","x":-3300,"y":2400}]},{"id":"c_d3","designator":"D3","name":"1N4148","footprint":"SOD-123","layer":1,"x":1350,"y":-800,"pins":[{"number":"1","net":"BUZZ_OUT","x":1300,"y":-800},{"number":"2","net":"BUZZ_DRV","x":1400,"y":-800}]},{"id":"c_led1","designator":"LED1","name":"LED_Red_0603","footprint":"0603","layer":1,"x":-3200,"y":1100,"pins":[{"number":"1","net":"LED_PWR","x":-3250,"y":1100},{"number":"2","net":"GND","x":-3150,"y":1100}]},{"id":"c_y1","designator":"Y1","name":"8MHz","footprint":"HC-49S-SMD","layer":1,"x":-2700,"y":500,"pins":[{"number":"1","net":"XTAL_IN","x":-2740,"y":500},{"number":"2","net":"XTAL_OUT","x":-2660,"y":500}]},{"id":"c_y2","designator":"Y2","name":"32.768kHz","footprint":"3215","layer":1,"x":-2700,"y":200,"pins":[{"number":"1","net":"RTC_IN","x":-2740,"y":200},{"number":"2","net":"RTC_OUT","x":-2660,"y":200}]},{"id":"c_l1","designator":"L1","name":"10uH 3A","footprint":"CD54","layer":1,"x":2750,"y":-1900,"pins":[{"number":"1","net":"SW","x":2700,"y":-1900},{"number":"2","net":"VCC_5V","x":2800,"y":-1900}]},{"id":"c_fb1","designator":"FB1","name":"120R@100MHz","footprint":"0603","layer":1,"x":-2900,"y":1800,"pins":[{"number":"1","net":"VCC_5V","x":-2940,"y":1800},{"number":"2","net":"VCC_5V_F","x":-2860,"y":1800}]},{"id":"c_c1","designator":"C1","name":"10uF/25V","footprint":"1206","layer":1,"x":-4300,"y":2200,"pins":[{"number":"1","net":"VCC_5V","x":-4350,"y":2200},{"number":"2","net":"GND","x":-4250,"y":2200}]},{"id":"c_c2","designator":"C2","name":"100nF","footprint":"0603","layer":1,"x":-1300,"y":900,"pins":[{"number":"1","net":"VDD_3V3","x":-1340,"y":900},{"number":"2","net":"GND","x":-1260,"y":900}]},{"id":"c_c3","designator":"C3","name":"22pF","footprint":"0402","layer":1,"x":-2700,"y":750,"pins":[{"number":"1","net":"XTAL_IN","x":-2730,"y":750},{"number":"2","net":"GND","x":-2670,"y":750}]},{"id":"c_r1","designator":"R1","name":"10k","footprint":"0603","layer":1,"x":-2200,"y":1000,"pins":[{"number":"1","net":"VDD_3V3","x":-2250,"y":1000},{"number":"2","net":"NRST","x":-2150,"y":1000}]},{"id":"c_r2","designator":"R2","name":"4.7k","footprint":"0603","layer":1,"x":-1100,"y":1900,"pins":[{"number":"1","net":"VDD_3V3","x":-1150,"y":1900},{"number":"2","net":"I2C_SDA","x":-1050,"y":1900}]},{"id":"c_r3","designator":"R3","name":"120R","footprint":"0603","layer":1,"x":3100,"y":1750,"pins":[{"number":"1","net":"CANH","x":3050,"y":1750},{"number":"2","net":"CANL","x":3150,"y":1750}]},{"id":"c_f1","designator":"F1","name":"PPTC 500mA","footprint":"0805","layer":1,"x":-4300,"y":1200,"pins":[{"number":"1","net":"USB_5V","x":-4350,"y":1200},{"number":"2","net":"VCC_5V","x":-4250,"y":1200}]},{"id":"c_j1","designator":"J1","name":"USB-Type-C-16P","footprint":"TYPE-C-16P","layer":1,"x":-3800,"y":-2400,"pins":[{"number":"A4","net":"USB_5V","x":-3820,"y":-2300},{"number":"A5","net":"CC1","x":-3780,"y":-2300},{"number":"A6","net":"USB_DP","x":-3740,"y":-2300},{"number":"A7","net":"USB_DM","x":-3700,"y":-2300},{"number":"A1","net":"GND","x":-3800,"y":-2500}]},{"id":"c_j2","designator":"J2","name":"Header-2x4","footprint":"H2.54-2x4P","layer":1,"x":-1400,"y":2300,"pins":[{"number":"1","net":"VDD_3V3","x":-1430,"y":2400},{"number":"2","net":"SWDIO","x":-1370,"y":2400},{"number":"3","net":"GND","x":-1430,"y":2250},{"number":"4","net":"SWCLK","x":-1370,"y":2250},{"number":"5","net":"UART1_TX","x":-1430,"y":2150},{"number":"6","net":"NRST","x":-1370,"y":2150}]},{"id":"c_j3","designator":"J3","name":"KF301-2P","footprint":"KF301-2P","layer":1,"x":3300,"y":2100,"pins":[{"number":"1","net":"CANH","x":3260,"y":2150},{"number":"2","net":"CANL","x":3340,"y":2150}]},{"id":"c_j4","designator":"J4","name":"DC-005","footprint":"DC-005","layer":1,"x":4000,"y":-800,"pins":[{"number":"1","net":"VCC_12V","x":4080,"y":-800},{"number":"2","net":"GND","x":3920,"y":-800}]},{"id":"c_sw1","designator":"SW1","name":"RESET_KEY","footprint":"SW-SMD-3x6","layer":1,"x":-2450,"y":1000,"pins":[{"number":"1","net":"NRST","x":-2500,"y":1000},{"number":"2","net":"GND","x":-2400,"y":1000}]},{"id":"c_bz1","designator":"BZ1","name":"BUZZER_3V","footprint":"BUZ-9x5.5","layer":1,"x":750,"y":-1300,"pins":[{"number":"1","net":"VCC_5V","x":700,"y":-1300},{"number":"2","net":"BUZZ_NEG","x":800,"y":-1300}]},{"id":"c_tp1","designator":"TP1","name":"TP_3V3","footprint":"TP-1.0","layer":1,"x":-3500,"y":1200,"pins":[{"number":"1","net":"VDD_3V3","x":-3500,"y":1200}]},{"id":"c_tp2","designator":"TP2","name":"TP_GND","footprint":"TP-1.0","layer":1,"x":-3500,"y":1000,"pins":[{"number":"1","net":"GND","x":-3500,"y":1000}]}],"routing":{"tracks":[{"kind":"line","net":"BUZZ_DRV","layer":2,"x1":630,"y1":-750,"x2":1400,"y2":-750,"w":10},{"kind":"line","net":"BUZZ_DRV","layer":1,"x1":1400,"y1":-750,"x2":1400,"y2":-800,"w":10},{"kind":"line","net":"BUZZ_NEG","layer":1,"x1":770,"y1":-800,"x2":800,"y2":-800,"w":10},{"kind":"line","net":"BUZZ_NEG","layer":2,"x1":800,"y1":-800,"x2":800,"y2":-1300,"w":10},{"kind":"line","net":"BUZZ_OUT","layer":2,"x1":800,"y1":2260,"x2":1300,"y2":2260,"w":10},{"kind":"line","net":"BUZZ_OUT","layer":1,"x1":1300,"y1":2260,"x2":1300,"y2":-800,"w":10},{"kind":"line","net":"CANH","layer":1,"x1":2400,"y1":2000,"x2":3050,"y2":2000,"w":10},{"kind":"line","net":"CANH","layer":2,"x1":3050,"y1":2000,"x2":3050,"y2":1750,"w":10},{"kind":"line","net":"CANH","layer":2,"x1":3050,"y1":1750,"x2":3260,"y2":1750,"w":10},{"kind":"line","net":"CANH","layer":1,"x1":3260,"y1":1750,"x2":3260,"y2":2150,"w":10},{"kind":"line","net":"CANL","layer":2,"x1":2400,"y1":1800,"x2":3150,"y2":1800,"w":10},{"kind":"line","net":"CANL","layer":1,"x1":3150,"y1":1800,"x2":3150,"y2":1750,"w":10},{"kind":"line","net":"CANL","layer":1,"x1":3150,"y1":1750,"x2":3340,"y2":1750,"w":10},{"kind":"line","net":"CANL","layer":2,"x1":3340,"y1":1750,"x2":3340,"y2":2150,"w":10},{"kind":"line","net":"GND","layer":1,"x1":-4250,"y1":2200,"x2":-4080,"y2":2200,"w":10},{"kind":"line","net":"GND","layer":2,"x1":-4080,"y1":2200,"x2":-4080,"y2":-1520,"w":10},{"kind":"line","net":"GND","layer":2,"x1":-4080,"y1":-1520,"x2":-4030,"y2":-1520,"w":10},{"kind":"line","net":"GND","layer":1,"x1":-4030,"y1":-1520,"x2":-4030,"y2":1720,"w":10},{"kind":"line","net":"GND","layer":1,"x1":-4030,"y1":1720,"x2":-3800,"y2":1720,"w":10},{"kind":"line","net":"GND","layer":2,"x1":-3800,"y1":1720,"x2":-3800,"y2":-2500,"w":10},{"kind":"line","net":"GND","layer":2,"x1":-3800,"y1":-2500,"x2":-3500,"y2":-2500,"w":10},{"kind":"line","net":"GND","layer":1,"x1":-3500,"y1":-2500,"x2":-3500,"y2":1000,"w":10},{"kind":"line","net":"GND","layer":1,"x1":-3500,"y1":1000,"x2":-3300,"y2":1000,"w":10},{"kind":"line","net":"GND","layer":2,"x1":-3300,"y1":1000,"x2":-3300,"y2":2400,"w":10},{"kind":"line","net":"GND","layer":2,"x1":-3300,"y1":2400,"x2":-3150,"y2":2400,"w":10},{"kind":"line","net":"GND","layer":1,"x1":-3150,"y1":2400,"x2":-3150,"y2":1100,"w":10},{"kind":"line","net":"GND","layer":1,"x1":-3150,"y1":1100,"x2":-2670,"y2":1100,"w":10},{"kind":"line","net":"GND","layer":2,"x1":-2670,"y1":1100,"x2":-2670,"y2":750,"w":10},{"kind":"line","net":"GND","layer":2,"x1":-2670,"y1":750,"x2":-2400,"y2":750,"w":10},{"kind":"line","net":"GND","layer":1,"x1":-2400,"y1":750,"x2":-2400,"y2":1000,"w":10},{"kind":"line","net":"GND","layer":1,"x1":-2400,"y1":1000,"x2":-1500,"y2":1000,"w":10},{"kind":"line","net":"GND","layer":2,"x1":-1500,"y1":1000,"x2":-1500,"y2":1980,"w":10},{"kind":"line","net":"GND","layer":2,"x1":-1500,"y1":1980,"x2":-1430,"y2":1980,"w":10},{"kind":"line","net":"GND","layer":1,"x1":-1430,"y1":1980,"x2":-1430,"y2":2250,"w":10},{"kind":"line","net":"GND","layer":1,"x1":-1430,"y1":2250,"x2":-1400,"y2":2250,"w":10},{"kind":"line","net":"GND","layer":2,"x1":-1400,"y1":2250,"x2":-1400,"y2":-990,"w":10},{"kind":"line","net":"GND","layer":2,"x1":-1400,"y1":-990,"x2":-1260,"y2":-990,"w":10},{"kind":"line","net":"GND","layer":1,"x1":-1260,"y1":-990,"x2":-1260,"y2":900,"w":10},{"kind":"line","net":"GND","layer":1,"x1":-1260,"y1":900,"x2":-300,"y2":900,"w":10},{"kind":"line","net":"GND","layer":2,"x1":-300,"y1":900,"x2":-300,"y2":2020,"w":10},{"kind":"line","net":"GND","layer":2,"x1":-300,"y1":2020,"x2":630,"y2":2020,"w":10},{"kind":"line","net":"GND","layer":1,"x1":630,"y1":2020,"x2":630,"y2":-850,"w":10},{"kind":"line","net":"GND","layer":1,"x1":630,"y1":-850,"x2":1000,"y2":-850,"w":10},{"kind":"line","net":"GND","layer":2,"x1":1000,"y1":-850,"x2":1000,"y2":2180,"w":10},{"kind":"line","net":"GND","layer":2,"x1":1000,"y1":2180,"x2":1980,"y2":2180,"w":10},{"kind":"line","net":"GND","layer":1,"x1":1980,"y1":2180,"x2":1980,"y2":-700,"w":10},{"kind":"line","net":"GND","layer":1,"x1":1980,"y1":-700,"x2":2100,"y2":-700,"w":10},{"kind":"line","net":"GND","layer":2,"x1":2100,"y1":-700,"x2":2100,"y2":-1700,"w":10},{"kind":"line","net":"GND","layer":2,"x1":2100,"y1":-1700,"x2":2200,"y2":-1700,"w":10},{"kind":"line","net":"GND","layer":1,"x1":2200,"y1":-1700,"x2":2200,"y2":1960,"w":10},{"kind":"line","net":"GND","layer":1,"x1":2200,"y1":1960,"x2":2980,"y2":1960,"w":10},{"kind":"line","net":"GND","layer":2,"x1":2980,"y1":1960,"x2":2980,"y2":-1720,"w":10},{"kind":"line","net":"GND","layer":2,"x1":2980,"y1":-1720,"x2":3920,"y2":-1720,"w":10},{"kind":"line","net":"GND","layer":1,"x1":3920,"y1":-1720,"x2":3920,"y2":-800,"w":10},{"kind":"line","net":"I2C_SDA","layer":2,"x1":-1700,"y1":1840,"x2":-1050,"y2":1840,"w":10},{"kind":"line","net":"I2C_SDA","layer":1,"x1":-1050,"y1":1840,"x2":-1050,"y2":1900,"w":10},{"kind":"line","net":"NRST","layer":1,"x1":-2500,"y1":1000,"x2":-2200,"y2":1000,"w":10},{"kind":"line","net":"NRST","layer":2,"x1":-2200,"y1":1000,"x2":-2200,"y2":600,"w":10},{"kind":"line","net":"NRST","layer":2,"x1":-2200,"y1":600,"x2":-2150,"y2":600,"w":10},{"kind":"line","net":"NRST","layer":1,"x1":-2150,"y1":600,"x2":-2150,"y2":1000,"w":10},{"kind":"line","net":"NRST","layer":1,"x1":-2150,"y1":1000,"x2":-1370,"y2":1000,"w":10},{"kind":"line","net":"NRST","layer":2,"x1":-1370,"y1":1000,"x2":-1370,"y2":2150,"w":10},{"kind":"line","net":"SW","layer":2,"x1":2300,"y1":-1700,"x2":2700,"y2":-1700,"w":10},{"kind":"line","net":"SW","layer":1,"x1":2700,"y1":-1700,"x2":2700,"y2":-1900,"w":10},{"kind":"line","net":"SW","layer":1,"x1":2700,"y1":-1900,"x2":2980,"y2":-1900,"w":10},{"kind":"line","net":"SW","layer":2,"x1":2980,"y1":-1900,"x2":2980,"y2":-1660,"w":10},{"kind":"line","net":"SWCLK","layer":1,"x1":-1400,"y1":400,"x2":-1370,"y2":400,"w":10},{"kind":"line","net":"SWCLK","layer":2,"x1":-1370,"y1":400,"x2":-1370,"y2":2250,"w":10},{"kind":"line","net":"SWDIO","layer":2,"x1":-1400,"y1":300,"x2":-1370,"y2":300,"w":10},{"kind":"line","net":"SWDIO","layer":1,"x1":-1370,"y1":300,"x2":-1370,"y2":2400,"w":10},{"kind":"line","net":"UART1_TX","layer":1,"x1":-1430,"y1":2150,"x2":-1400,"y2":2150,"w":10},{"kind":"line","net":"UART1_TX","layer":2,"x1":-1400,"y1":2150,"x2":-1400,"y2":600,"w":10},{"kind":"line","net":"USB_5V","layer":2,"x1":-4350,"y1":1200,"x2":-3820,"y2":1200,"w":10},{"kind":"line","net":"USB_5V","layer":1,"x1":-3820,"y1":1200,"x2":-3820,"y2":-2300,"w":10},{"kind":"line","net":"USB_DM","layer":2,"x1":-4080,"y1":-1460,"x2":-4080,"y2":-1340,"w":10},{"kind":"line","net":"USB_DM","layer":2,"x1":-4080,"y1":-1340,"x2":-3700,"y2":-1340,"w":10},{"kind":"line","net":"USB_DM","layer":1,"x1":-3700,"y1":-1340,"x2":-3700,"y2":-2300,"w":10},{"kind":"line","net":"USB_DP","layer":1,"x1":-4080,"y1":-1400,"x2":-4080,"y2":-1280,"w":10},{"kind":"line","net":"USB_DP","layer":1,"x1":-4080,"y1":-1280,"x2":-3740,"y2":-1280,"w":10},{"kind":"line","net":"USB_DP","layer":2,"x1":-3740,"y1":-1280,"x2":-3740,"y2":-2300,"w":10},{"kind":"line","net":"VCC_12V","layer":1,"x1":2980,"y1":-1600,"x2":4080,"y2":-1600,"w":10},{"kind":"line","net":"VCC_12V","layer":2,"x1":4080,"y1":-1600,"x2":4080,"y2":-800,"w":10},{"kind":"line","net":"VCC_5V","layer":2,"x1":-4350,"y1":2200,"x2":-4250,"y2":2200,"w":10},{"kind":"line","net":"VCC_5V","layer":1,"x1":-4250,"y1":2200,"x2":-4250,"y2":1200,"w":10},{"kind":"line","net":"VCC_5V","layer":1,"x1":-4250,"y1":1200,"x2":-3870,"y2":1200,"w":10},{"kind":"line","net":"VCC_5V","layer":2,"x1":-3870,"y1":1200,"x2":-3870,"y2":1720,"w":10},{"kind":"line","net":"VCC_5V","layer":2,"x1":-3870,"y1":1720,"x2":-3720,"y2":1720,"w":10},{"kind":"line","net":"VCC_5V","layer":1,"x1":-3720,"y1":1720,"x2":-3720,"y2":-1520,"w":10},{"kind":"line","net":"VCC_5V","layer":1,"x1":-3720,"y1":-1520,"x2":-3500,"y2":-1520,"w":10},{"kind":"line","net":"VCC_5V","layer":2,"x1":-3500,"y1":-1520,"x2":-3500,"y2":2400,"w":10},{"kind":"line","net":"VCC_5V","layer":2,"x1":-3500,"y1":2400,"x2":-2940,"y2":2400,"w":10},{"kind":"line","net":"VCC_5V","layer":1,"x1":-2940,"y1":2400,"x2":-2940,"y2":1800,"w":10},{"kind":"line","net":"VCC_5V","layer":1,"x1":-2940,"y1":1800,"x2":-100,"y2":1800,"w":10},{"kind":"line","net":"VCC_5V","layer":2,"x1":-100,"y1":1800,"x2":-100,"y2":2020,"w":10},{"kind":"line","net":"VCC_5V","layer":2,"x1":-100,"y1":2020,"x2":700,"y2":2020,"w":10},{"kind":"line","net":"VCC_5V","layer":1,"x1":700,"y1":2020,"x2":700,"y2":-1300,"w":10},{"kind":"line","net":"VCC_5V","layer":1,"x1":700,"y1":-1300,"x2":800,"y2":-1300,"w":10},{"kind":"line","net":"VCC_5V","layer":2,"x1":800,"y1":-1300,"x2":800,"y2":2320,"w":10},{"kind":"line","net":"VCC_5V","layer":2,"x1":800,"y1":2320,"x2":2200,"y2":2320,"w":10},{"kind":"line","net":"VCC_5V","layer":1,"x1":2200,"y1":2320,"x2":2200,"y2":1920,"w":10},{"kind":"line","net":"VCC_5V","layer":1,"x1":2200,"y1":1920,"x2":2800,"y2":1920,"w":10},{"kind":"line","net":"VCC_5V","layer":2,"x1":2800,"y1":1920,"x2":2800,"y2":-1900,"w":10},{"kind":"line","net":"VDD_3V3","layer":2,"x1":-3950,"y1":1680,"x2":-3950,"y2":1880,"w":10},{"kind":"line","net":"VDD_3V3","layer":2,"x1":-3950,"y1":1880,"x2":-3500,"y2":1880,"w":10},{"kind":"line","net":"VDD_3V3","layer":1,"x1":-3500,"y1":1880,"x2":-3500,"y2":1200,"w":10},{"kind":"line","net":"VDD_3V3","layer":1,"x1":-3500,"y1":1200,"x2":-2250,"y2":1200,"w":10},{"kind":"line","net":"VDD_3V3","layer":2,"x1":-2250,"y1":1200,"x2":-2250,"y2":1000,"w":10},{"kind":"line","net":"VDD_3V3","layer":2,"x1":-2250,"y1":1000,"x2":-1600,"y2":1000,"w":10},{"kind":"line","net":"VDD_3V3","layer":1,"x1":-1600,"y1":1000,"x2":-1600,"y2":220,"w":10},{"kind":"line","net":"VDD_3V3","layer":2,"x1":-1600,"y1":220,"x2":-1600,"y2":780,"w":10},{"kind":"line","net":"VDD_3V3","layer":2,"x1":-1600,"y1":780,"x2":-1500,"y2":780,"w":10},{"kind":"line","net":"VDD_3V3","layer":1,"x1":-1500,"y1":780,"x2":-1500,"y2":1800,"w":10},{"kind":"line","net":"VDD_3V3","layer":1,"x1":-1500,"y1":1800,"x2":-1430,"y2":1800,"w":10},{"kind":"line","net":"VDD_3V3","layer":2,"x1":-1430,"y1":1800,"x2":-1430,"y2":2400,"w":10},{"kind":"line","net":"VDD_3V3","layer":2,"x1":-1430,"y1":2400,"x2":-1400,"y2":2400,"w":10},{"kind":"line","net":"VDD_3V3","layer":1,"x1":-1400,"y1":2400,"x2":-1400,"y2":-1170,"w":10},{"kind":"line","net":"VDD_3V3","layer":1,"x1":-1400,"y1":-1170,"x2":-1340,"y2":-1170,"w":10},{"kind":"line","net":"VDD_3V3","layer":2,"x1":-1340,"y1":-1170,"x2":-1340,"y2":900,"w":10},{"kind":"line","net":"VDD_3V3","layer":2,"x1":-1340,"y1":900,"x2":-1150,"y2":900,"w":10},{"kind":"line","net":"VDD_3V3","layer":1,"x1":-1150,"y1":900,"x2":-1150,"y2":1900,"w":10},{"kind":"line","net":"XTAL_IN","layer":2,"x1":-2740,"y1":500,"x2":-2730,"y2":500,"w":10},{"kind":"line","net":"XTAL_IN","layer":1,"x1":-2730,"y1":500,"x2":-2730,"y2":750,"w":10},{"kind":"line","net":"XTAL_IN","layer":1,"x1":-2730,"y1":750,"x2":-2200,"y2":750,"w":10},{"kind":"line","net":"XTAL_IN","layer":2,"x1":-2200,"y1":750,"x2":-2200,"y2":400,"w":10},{"kind":"line","net":"XTAL_OUT","layer":1,"x1":-2660,"y1":500,"x2":-2200,"y2":500,"w":10},{"kind":"line","net":"XTAL_OUT","layer":2,"x1":-2200,"y1":500,"x2":-2200,"y2":300,"w":10},{"kind":"line","net":"GND","layer":3,"x1":-4080,"y1":2200,"x2":-3600,"y2":2200,"w":10},{"kind":"line","net":"GND","layer":3,"x1":-3600,"y1":2200,"x2":-3600,"y2":-1520,"w":10},{"kind":"line","net":"GND","layer":3,"x1":-3600,"y1":-1520,"x2":-4030,"y2":-1520,"w":10},{"kind":"line","net":"VDD_3V3","layer":4,"x1":-3500,"y1":1880,"x2":-2250,"y2":1200,"w":10},{"kind":"line","net":"VDD_3V3","layer":4,"x1":-2250,"y1":1200,"x2":-1600,"y2":1000,"w":10}],"vias":[{"net":"BUZZ_DRV","x":1400,"y":-750},{"net":"BUZZ_NEG","x":800,"y":-800},{"net":"BUZZ_OUT","x":1300,"y":2260},{"net":"CANH","x":3050,"y":2000},{"net":"CANH","x":3260,"y":1750},{"net":"CANL","x":3150,"y":1800},{"net":"CANL","x":3340,"y":1750},{"net":"GND","x":-4080,"y":2200},{"net":"GND","x":-4030,"y":-1520},{"net":"GND","x":-3800,"y":1720},{"net":"GND","x":-3500,"y":-2500},{"net":"GND","x":-3300,"y":1000},{"net":"GND","x":-3150,"y":2400},{"net":"GND","x":-2670,"y":1100},{"net":"GND","x":-2400,"y":750},{"net":"GND","x":-1500,"y":1000},{"net":"GND","x":-1430,"y":1980},{"net":"GND","x":-1400,"y":2250},{"net":"GND","x":-1260,"y":-990},{"net":"GND","x":-300,"y":900},{"net":"GND","x":630,"y":2020},{"net":"GND","x":1000,"y":-850},{"net":"GND","x":1980,"y":2180},{"net":"GND","x":2100,"y":-700},{"net":"GND","x":2200,"y":-1700},{"net":"GND","x":2980,"y":1960},{"net":"GND","x":3920,"y":-1720},{"net":"I2C_SDA","x":-1050,"y":1840},{"net":"NRST","x":-2200,"y":1000},{"net":"NRST","x":-2150,"y":600},{"net":"NRST","x":-1370,"y":1000},{"net":"SW","x":2700,"y":-1700},{"net":"SW","x":2980,"y":-1900},{"net":"SWCLK","x":-1370,"y":400},{"net":"SWDIO","x":-1370,"y":300},{"net":"UART1_TX","x":-1400,"y":2150},{"net":"USB_5V","x":-3820,"y":1200},{"net":"USB_DM","x":-3700,"y":-1340},{"net":"USB_DP","x":-3740,"y":-1280},{"net":"VCC_12V","x":4080,"y":-1600},{"net":"VCC_5V","x":-4250,"y":2200},{"net":"VCC_5V","x":-3870,"y":1200},{"net":"VCC_5V","x":-3720,"y":1720},{"net":"VCC_5V","x":-3500,"y":-1520},{"net":"VCC_5V","x":-2940,"y":2400},{"net":"VCC_5V","x":-100,"y":1800},{"net":"VCC_5V","x":700,"y":2020},{"net":"VCC_5V","x":800,"y":-1300},{"net":"VCC_5V","x":2200,"y":2320},{"net":"VCC_5V","x":2800,"y":1920},{"net":"VDD_3V3","x":-3500,"y":1880},{"net":"VDD_3V3","x":-2250,"y":1200},{"net":"VDD_3V3","x":-1600,"y":1000},{"net":"VDD_3V3","x":-1500,"y":780},{"net":"VDD_3V3","x":-1430,"y":1800},{"net":"VDD_3V3","x":-1400,"y":2400},{"net":"VDD_3V3","x":-1340,"y":-1170},{"net":"VDD_3V3","x":-1150,"y":900},{"net":"XTAL_IN","x":-2730,"y":500},{"net":"XTAL_IN","x":-2200,"y":750},{"net":"XTAL_OUT","x":-2200,"y":500}]}};
@@ -2924,6 +2924,10 @@ window.__ANATOMY_DEMO__ = {"boardName":"AX-7 参考板（离线演示 · 模拟�
 			view: { scale: 1, tx: 0, ty: 0, ready: false },
 			board: { minX: -1000, maxX: 1000, minY: -1000, maxY: 1000, w: 2000, h: 2000 },
 			iso: false,
+			// 立体视角：绕画布中心轨道旋转（isoRx=俯仰，isoRy=左右旋转 360°，isoScl=整块画布 3D 缩放）
+			isoRx: 32,
+			isoRy: -11,
+			isoScl: 0.9,
 			// 透明图层：表层(淡红) / 底层(淡蓝)，透明度由右上角滑块调节（0.05 极淡 ~ 0.95 最明显）
 			layerOpacity: 0.5,
 			showTopLayer: true,
@@ -4636,8 +4640,8 @@ window.__ANATOMY_DEMO__ = {"boardName":"AX-7 参考板（离线演示 · 模拟�
 			if (!state.tipPos || !state.tipPos.user) {
 				// 初始位置贴近所点走线（换算为整个窗口坐标），之后可拖到窗口任意位置
 				var anc = trackTooltipAnchor(state.selTrack);
-				var rc = canvas.getBoundingClientRect();
-				var p0 = tipClamp(rc.left + anc.x + 12, rc.top + anc.y - 36);
+				var ap = localToClient(anc.x, anc.y);
+				var p0 = tipClamp(ap.x + 12, ap.y - 36);
 				state.tipPos = { x: p0.x, y: p0.y, user: false };
 			} else {
 				var p1 = tipClamp(state.tipPos.x, state.tipPos.y);
@@ -6084,27 +6088,82 @@ window.__ANATOMY_DEMO__ = {"boardName":"AX-7 参考板（离线演示 · 模拟�
 			if (isPower) renderPowerTree(); else renderList();
 		}
 
-		var drag = { on: false, x: 0, y: 0, moved: 0, tx: 0, ty: 0, id: null };
+		// ── 立体视角：真正的 3D 轨道旋转（围绕画布中心，任意方向拖拽旋转） ──
+		var ISO_PERSP = 1600;
+		function isoTransformCss() {
+			var k = num(state.isoScl, 0.9);
+			return 'perspective(' + ISO_PERSP + 'px) rotateX(' + num(state.isoRx, 32).toFixed(2) + 'deg) rotateY(' + num(state.isoRy, -11).toFixed(2) + 'deg) scale(' + k + ')';
+		}
+		function applyIsoTransform() {
+			canvas.style.transform = state.iso ? isoTransformCss() : '';
+			canvas.classList.toggle('iso', !!state.iso);
+			var b = $('btnIso');
+			if (b) b.classList.toggle('on', !!state.iso);
+		}
+		// 客户端坐标 → 画布未变换前的本地坐标（立体视角下做反向透视/旋转，保证点击、悬停、坐标读数仍然准确）
+		function pointerLocal(clientX, clientY) {
+			var sr = stage.getBoundingClientRect();
+			var w = canvas.clientWidth || canvas._w || 10, h = canvas.clientHeight || canvas._h || 10;
+			var lx = clientX - (sr.left + stage.clientLeft), ly = clientY - (sr.top + stage.clientTop);
+			if (!state.iso) return { x: lx, y: ly };
+			var rx = num(state.isoRx, 32) * Math.PI / 180, ry = num(state.isoRy, -11) * Math.PI / 180;
+			var k = num(state.isoScl, 0.9), p = ISO_PERSP;
+			var X = lx - w / 2, Y = ly - h / 2;
+			var cosX = Math.cos(rx), sinX = Math.sin(rx), cosY = Math.cos(ry), sinY = Math.sin(ry);
+			var a = k * cosY, b = k * sinY * sinX, c = k * cosX, d = -k * sinY * cosX, e = k * sinX;
+			var A1 = p * a + X * d, B1 = X * e, C1 = X * p;
+			var A2 = Y * d + p * b, B2 = Y * e + p * c, C2 = Y * p;
+			var det = A1 * B2 - B1 * A2;
+			if (!isFinite(det) || Math.abs(det) < 1e-6) return { x: lx, y: ly };
+			var u = (C1 * B2 - B1 * C2) / det;
+			var v = (A1 * C2 - C1 * A2) / det;
+			return { x: w / 2 + u, y: h / 2 + v };
+		}
+		// 画布本地坐标 → 客户端坐标（立体视角下把走线浮框贴到旋转后的真实位置）
+		function localToClient(sx, sy) {
+			var sr = stage.getBoundingClientRect();
+			var w = canvas.clientWidth || canvas._w || 10, h = canvas.clientHeight || canvas._h || 10;
+			var ox = sr.left + stage.clientLeft, oy = sr.top + stage.clientTop;
+			if (!state.iso) return { x: ox + sx, y: oy + sy };
+			var rx = num(state.isoRx, 32) * Math.PI / 180, ry = num(state.isoRy, -11) * Math.PI / 180;
+			var k = num(state.isoScl, 0.9), p = ISO_PERSP;
+			var u = sx - w / 2, v = sy - h / 2;
+			var cosX = Math.cos(rx), sinX = Math.sin(rx), cosY = Math.cos(ry), sinY = Math.sin(ry);
+			var x1 = k * u * cosY, y1 = k * v, z1 = -k * u * sinY;
+			var y2 = y1 * cosX - z1 * sinX, z2 = y1 * sinX + z1 * cosX;
+			var f = p / (p - z2);
+			return { x: ox + w / 2 + x1 * f, y: oy + h / 2 + y2 * f };
+		}
+
+		var drag = { on: false, x: 0, y: 0, moved: 0, tx: 0, ty: 0, rx: 0, ry: 0, id: null };
 
 		canvas.addEventListener('pointerdown', function (e) {
 			if (e.button !== 0) return;
 			drag.on = true; drag.moved = 0; drag.x = e.clientX; drag.y = e.clientY;
 			drag.tx = state.view.tx; drag.ty = state.view.ty;
+			drag.rx = num(state.isoRx, 32); drag.ry = num(state.isoRy, -11);
 			canvas.classList.add('drag');
 			try { canvas.setPointerCapture(e.pointerId); } catch (er) {}
 		});
 		canvas.addEventListener('pointermove', function (e) {
-			var r = canvas.getBoundingClientRect();
 			if (drag.on) {
 				var dx = e.clientX - drag.x, dy = e.clientY - drag.y;
 				drag.moved = Math.max(drag.moved, Math.abs(dx) + Math.abs(dy));
 				if (drag.moved > 4) {
-					state.view.tx = drag.tx + dx; state.view.ty = drag.ty + dy;
-					draw();
+					if (state.iso) {
+						// 立体视角：围绕画布中心做 3D 轨道旋转（左右可 360° 转，上下俯仰 -88°~88° 覆盖全方位视角）
+						state.isoRy = drag.ry + dx * 0.42;
+						state.isoRx = clamp(drag.rx - dy * 0.42, -88, 88);
+						canvas.style.transform = isoTransformCss();
+					} else {
+						state.view.tx = drag.tx + dx; state.view.ty = drag.ty + dy;
+						draw();
+					}
 				}
 				return;
 			}
-			var sx = e.clientX - r.left, sy = e.clientY - r.top;
+			var pt = pointerLocal(e.clientX, e.clientY);
+			var sx = pt.x, sy = pt.y;
 			var connH = state.selectedId ? ensureConn() : null;
 			var thit = connH ? hitTestRoute(sx, sy, connH) : null;
 			var th = thit ? thit.tr : null;
@@ -6128,8 +6187,8 @@ window.__ANATOMY_DEMO__ = {"boardName":"AX-7 参考板（离线演示 · 模拟�
 		});
 		canvas.addEventListener('click', function (e) {
 			if (drag.moved > 4) return;
-			var rc = canvas.getBoundingClientRect();
-			var sx = e.clientX - rc.left, sy = e.clientY - rc.top;
+			var pt = pointerLocal(e.clientX, e.clientY);
+			var sx = pt.x, sy = pt.y;
 			// 走线画在元件之上：点在走线上时优先单选这条走线并高亮
 			var connC = state.selectedId ? ensureConn() : null;
 			var thit = connC ? hitTestRoute(sx, sy, connC) : null;
@@ -6146,12 +6205,15 @@ window.__ANATOMY_DEMO__ = {"boardName":"AX-7 参考板（离线演示 · 模拟�
 			if (state.hoverId || state.hoverTrack) { state.hoverId = null; state.hoverTrack = null; draw(); }
 			$('coord').textContent = '—';
 		});
-		canvas.addEventListener('dblclick', function () { fitView(); draw(); });
+		canvas.addEventListener('dblclick', function () {
+			if (state.iso) { state.isoRx = 32; state.isoRy = -11; canvas.style.transform = isoTransformCss(); }
+			fitView(); draw();
+		});
 		canvas.addEventListener('wheel', function (e) {
 			e.preventDefault();
 			var k = e.deltaY < 0 ? 1.12 : 1 / 1.12;
 			var ns = clamp(state.view.scale * k, 0.03, 12);
-			var rw = canvas.getBoundingClientRect(); var sx = e.clientX - rw.left, sy = e.clientY - rw.top;
+			var pt = pointerLocal(e.clientX, e.clientY); var sx = pt.x, sy = pt.y;
 			var wx = (sx - state.view.tx) / state.view.scale;
 			var wy = (state.view.ty - sy) / state.view.scale;
 			state.view.scale = ns;
@@ -6431,8 +6493,14 @@ window.__ANATOMY_DEMO__ = {"boardName":"AX-7 参考板（离线演示 · 模拟�
 		$('btnFit').addEventListener('click', function () { fitView(); draw(); });
 		$('btnIso').addEventListener('click', function () {
 			state.iso = !state.iso;
-			canvas.classList.toggle('iso', state.iso);
-			$('btnIso').classList.toggle('on', state.iso);
+			if (state.iso) {
+				if (typeof state.isoRx !== 'number' || !isFinite(state.isoRx)) state.isoRx = 32;
+				if (typeof state.isoRy !== 'number' || !isFinite(state.isoRy)) state.isoRy = -11;
+			}
+			applyIsoTransform();
+			if (state.iso) setStatus('● 立体视角 · 按住画布拖动可围绕中心全方位旋转', 'ok', '左右拖 = 绕竖轴 360° 旋转 · 上下拖 = 俯仰翻转 · 双击复位');
+			else setStatus('已退出立体视角 · 回到平面视图', 'ok', '按住拖动为平移');
+			draw();
 		});
 		$('btnRefresh').addEventListener('click', function () { refresh(); });
 		$('btnPopout').addEventListener('click', function () { popOutDetached(); });
@@ -6761,9 +6829,9 @@ window.__ANATOMY_DEMO__ = {"boardName":"AX-7 参考板（离线演示 · 模拟�
 				var el = $('modeTag');
 				var hintEl = $('hint');
 				if (state.schematicMode) {
-					if (hintEl) hintEl.textContent = '点元件看作用与判断 · 选中即按网络用直线连接相连元件（青绿色，点线高亮整条网络），信息框可拖到任意位置 · 右栏点网络名→高亮追踪 · 左上「电源树」看上电顺序 · 滚轮缩放/拖拽';
+					if (hintEl) hintEl.textContent = '点元件看作用与判断 · 选中即按网络用直线连接相连元件（青绿色，点线高亮整条网络），信息框可拖到任意位置 · 右栏点网络名→高亮追踪 · 左上「电源树」看上电顺序 · 滚轮缩放/拖拽 · 立体视角下拖拽旋转';
 				} else if (hintEl) {
-					hintEl.textContent = '点元件看作用与判断 · 选中即画出实际走线（顶层红/底层蓝），点线路高亮整条线（同色更亮更艳），信息框可拖到任意位置 · 右栏点网络名→高亮追踪 · 左上「电源树」看上电顺序 · 滚轮缩放/拖拽';
+					hintEl.textContent = '点元件看作用与判断 · 选中即画出实际走线（顶层红/底层蓝），点线路高亮整条线（同色更亮更艳），信息框可拖到任意位置 · 右栏点网络名→高亮追踪 · 左上「电源树」看上电顺序 · 滚轮缩放/拖拽 · 立体视角下拖拽旋转';
 				}
 				if (!el) return;
 				if (state.schematicMode) {

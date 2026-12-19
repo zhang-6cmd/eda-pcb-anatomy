@@ -893,7 +893,7 @@ test('T27 v1.4.0：国内外主流大模型服务商全覆盖（国内 13 + 国�
 	}
 	// 版本
 	const ext = JSON.parse(fs.readFileSync(new URL('../extension.json', import.meta.url), 'utf8'));
-	assert.equal(ext.version, '1.13.0');
+	assert.equal(ext.version, '1.14.0');
 });
 
 test('T28 v1.5.0：选中元件后按实际走线连接（顶层红 / 底层蓝）并只显示相连引脚', () => {
@@ -957,7 +957,7 @@ test('T29 v1.6.0：丝印针脚名/网络名压在走线之上，走线可单独
 	assert.ok(clickBody.includes('hitTestRoute') && clickBody.includes('if (thit) { selectRoute(thit.tr); return; }'), '点击走线应优先单选走线');
 	// 版本
 	const ext = JSON.parse(fs.readFileSync(new URL('../extension.json', import.meta.url), 'utf8'));
-	assert.equal(ext.version, '1.13.0');
+	assert.equal(ext.version, '1.14.0');
 });
 
 test('T30 v1.7.0：点击走线高亮整条网络，按对应层色更亮更艳（不变白），其余走线变淡', () => {
@@ -980,7 +980,7 @@ test('T30 v1.7.0：点击走线高亮整条网络，按对应层色更亮更艳�
 	assert.ok(fnBody.includes('lw + 4.2') && fnBody.includes('lw2 + 1.4'), '整条线应加粗并带窄幅同色提亮边');
 	// 版本
 	const ext = JSON.parse(fs.readFileSync(new URL('../extension.json', import.meta.url), 'utf8'));
-	assert.equal(ext.version, '1.13.0');
+	assert.equal(ext.version, '1.14.0');
 });
 
 test('T31 v1.8.0：走线信息框覆盖整个窗口可任意拖动，不局限在 PCB 画布内', () => {
@@ -1001,7 +1001,7 @@ test('T31 v1.8.0：走线信息框覆盖整个窗口可任意拖动，不局限�
 	const syncStart = tpl.indexOf('function syncRouteTip()');
 	const syncEnd = tpl.indexOf('function hideRouteTip()', syncStart);
 	const syncBody = tpl.slice(syncStart, syncEnd);
-	assert.ok(syncBody.includes('canvas.getBoundingClientRect()') && syncBody.includes('rc.left + anc.x + 12'), '初始位置应换算为窗口坐标');
+	assert.ok(syncBody.includes('localToClient(anc.x, anc.y)') && syncBody.includes('ap.x + 12'), '初始位置应换算为窗口坐标（立体视角下也跟随真实锚点）');
 	assert.ok(!syncBody.includes('canvas._w') && !syncBody.includes('canvas._h'), '初始位置不应被限制在画布尺寸内');
 	// draw() 末尾调用 syncRouteTip
 	const drawStart = tpl.indexOf('function draw() {');
@@ -1009,13 +1009,13 @@ test('T31 v1.8.0：走线信息框覆盖整个窗口可任意拖动，不局限�
 	assert.ok(tpl.slice(drawStart, drawEnd).includes('syncRouteTip();'), 'draw() 应同步 DOM 浮框');
 	// 版本
 	const ext = JSON.parse(fs.readFileSync(new URL('../extension.json', import.meta.url), 'utf8'));
-	assert.equal(ext.version, '1.13.0');
+	assert.equal(ext.version, '1.14.0');
 });
 
 test('T32 v1.9.0：原理图页可用——读取网表/导线，把同网络相连的元件用直线连接', () => {
 	const tpl = fs.readFileSync(path.join(root, 'src/iframe-template.html'), 'utf-8');
 	const ext = JSON.parse(fs.readFileSync(new URL('../extension.json', import.meta.url), 'utf8'));
-	assert.equal(ext.version, '1.13.0');
+	assert.equal(ext.version, '1.14.0');
 	// 原理图菜单入口 + 分类
 	assert.ok(Array.isArray(ext.headerMenus.schematic) && ext.headerMenus.schematic.length > 0, 'extension.json 应声明 sch 顶部菜单');
 	const schMenu = ext.headerMenus.schematic[0].menuItems.map(x => x.registerFn);
@@ -1082,7 +1082,7 @@ test('T32 v1.9.0：原理图页可用——读取网表/导线，把同网络相
 
 test('T33 v1.10.0：独立窗口（脱离 EDA 窗口弹出）、菜单入口修正（schematic/快捷键）与借用 EDA 接口实时联动', () => {
 	const cfg = JSON.parse(fs.readFileSync(path.join(root, 'extension.json'), 'utf-8'));
-	assert.equal(cfg.version, '1.13.0');
+	assert.equal(cfg.version, '1.14.0');
 	// 1) 菜单：每个页面环境都声明「解剖台」，且修复原理图环境键名（schematic，不再使用已弃用的 sch）
 	const envs = ['home', 'blank', 'schematic', 'symbol', 'pcb', 'footprint', 'pcbView', 'panel', 'panelView'];
 	for (const env of envs) {
@@ -1141,7 +1141,7 @@ test('T35 v1.11.0：板图工业级 PCB 视觉重做（哑光阻焊/金属焊盘
 test('T36 v1.12.0：板框恢复旧深蓝底 + 淡蓝透明底层/淡红透明表层（透明度可调）+ 过孔等线白点 + 中间层各自颜色', () => {
 	const tpl = fs.readFileSync(path.join(root, 'src/iframe-template.html'), 'utf-8');
 	const ext = JSON.parse(fs.readFileSync(new URL('../extension.json', import.meta.url), 'utf8'));
-	assert.equal(ext.version, '1.13.0');
+	assert.equal(ext.version, '1.14.0');
 	// 1) 板框恢复之前的深蓝底 + 青色描边 + 100mil 点阵；v1.11 的绿色阻焊板色已移除
 	for (const kw of ['rgba(12, 46, 82, 0.55)', 'rgba(8, 30, 58, 0.38)', 'rgba(10, 40, 76, 0.5)', 'rgba(56, 242, 255, 0.85)', 'rgba(56, 242, 255, 0.12)'])
 		assert.ok(tpl.includes(kw), `模板应恢复旧板框要素：${kw}`);
@@ -1169,7 +1169,7 @@ test('T36 v1.12.0：板框恢复旧深蓝底 + 淡蓝透明底层/淡红透明�
 test('T37 v1.13.0：走线写实化——去霓虹模糊/细线清晰暗边，原理图模式隐藏图层控制条', () => {
 	const tpl = fs.readFileSync(path.join(root, 'src/iframe-template.html'), 'utf-8');
 	const ext = JSON.parse(fs.readFileSync(new URL('../extension.json', import.meta.url), 'utf8'));
-	assert.equal(ext.version, '1.13.0');
+	assert.equal(ext.version, '1.14.0');
 	// 线宽：原理图细而清晰，PCB 按 mil×缩放并收紧上下限
 	for (const kw of ['function trackDrawWidth', 'if (tr && tr.lk === \'sch\') return clamp(1.5 + num(s, 0) * 1.1, 1.5, 2.2)', 'clamp(num(tr && tr.w, 8) * num(s, 0), 1.5, 5.2)'])
 		assert.ok(tpl.includes(kw), `应包含写实线宽逻辑：${kw}`);
@@ -1195,4 +1195,28 @@ test('T37 v1.13.0：走线写实化——去霓虹模糊/细线清晰暗边，�
 	const cnt = (tpl.match(/\n\s*syncLayerCtl\(\);/g) || []).length;
 	assert.ok(cnt >= 4, '应在初始化 + 板数据/原理图/快照切换处同步图层控制条显隐');
 	assert.ok(tpl.includes('state.schematicMode = !!res.schematic;\n\t\t\t\tsyncLayerCtl();'), '读取原理图后应隐藏图层控制条');
+});
+
+test('T38 v1.14.0：立体视角支持围绕中心全方位 3D 轨道旋转（拖拽旋转 + 反投影点击/悬停 + 双击复位）', () => {
+	const tpl = fs.readFileSync(path.join(root, 'src/iframe-template.html'), 'utf-8');
+	const ext = JSON.parse(fs.readFileSync(new URL('../extension.json', import.meta.url), 'utf8'));
+	assert.equal(ext.version, '1.14.0');
+	// 1) 轨道角度状态 + 动态 transform（rotateX 俯仰 + rotateY 360° 旋转 + 透视 + 缩放）
+	for (const kw of ['isoRx: 32', 'isoRy: -11', 'isoScl: 0.9', 'var ISO_PERSP = 1600', 'function isoTransformCss', 'function applyIsoTransform', 'perspective(\' + ISO_PERSP + \'px) rotateX(', 'rotateY(', 'canvas.style.transform = state.iso ? isoTransformCss() : \'\''])
+		assert.ok(tpl.includes(kw), `应包含立体轨道变换：${kw}`);
+	assert.ok(!tpl.includes('rotateX(32deg) rotateZ(-11deg)'), '旧的固定 CSS 倾斜应移除，改由轨道旋转驱动');
+	// 2) 拖拽：立体视角下绕中心旋转（左右转 isoRy 不限角度，上下转 isoRx 限制 ±88°），不再平移
+	const dragStart = tpl.indexOf('canvas.addEventListener(\'pointerdown\'');
+	const dragEnd = tpl.indexOf('canvas.addEventListener(\'click\'', dragStart);
+	const dragBody = tpl.slice(dragStart, dragEnd);
+	for (const kw of ['drag.rx = num(state.isoRx, 32)', 'drag.ry = num(state.isoRy, -11)', 'if (state.iso) {', 'state.isoRy = drag.ry + dx * 0.42;', 'state.isoRx = clamp(drag.rx - dy * 0.42, -88, 88);', 'canvas.style.transform = isoTransformCss();', 'state.view.tx = drag.tx + dx; state.view.ty = drag.ty + dy;', 'transition: none'])
+		assert.ok(dragBody.includes(kw) || tpl.includes(kw), `拖拽应实现立体旋转：${kw}`);
+	// 3) 立体视角下点击/悬停/滚轮用反投影坐标，保证旋转后仍能准确点中元件与走线
+	for (const kw of ['function pointerLocal(clientX, clientY)', 'function localToClient(sx, sy)', 'var pt = pointerLocal(e.clientX, e.clientY);', 'localToClient(anc.x, anc.y)', 'Math.cos(rx)', 'Math.cos(ry)', 'var det = A1 * B2 - B1 * A2'])
+		assert.ok(tpl.includes(kw), `应包含立体视角反投影：${kw}`);
+	// pointermove / click / wheel 三处都改用 pointerLocal
+	assert.ok((tpl.match(/var pt = pointerLocal\(e\.clientX, e\.clientY\);/g) || []).length >= 3, '悬停/点击/滚轮都应使用反投影坐标');
+	// 4) 按钮：切换时应用轨道变换并提示可拖拽旋转；双击复位角度
+	for (const kw of ['applyIsoTransform();', '按住画布拖动可围绕中心全方位旋转', '双击复位', 'if (state.iso) { state.isoRx = 32; state.isoRy = -11; canvas.style.transform = isoTransformCss(); }'])
+		assert.ok(tpl.includes(kw), `应包含立体视角交互提示与复位：${kw}`);
 });
