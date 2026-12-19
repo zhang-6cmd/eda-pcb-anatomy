@@ -83,7 +83,7 @@
 			id: 'ldo',
 			cat: 'power',
 			label: '线性稳压器（LDO）',
-			match: /AMS1117|AMS1085|LM1117|ME6211|RT9013|RT9193|XC6206|XC6220|HT7333|HT7833|HT7550|78L?\d{2}|79L?\d{2}|LP2985|SPX3819|TPS7A|LM3940|LDO/i,
+			match: /AMS1117|AMS1085|LM1117|ME6211|ME6219|ME6206|RT9013|RT9193|XC6206|XC6219|XC6220|HT7333|HT7833|HT7550|HT75\d\d|HT73\d\d|78L?\d{2}|79L?\d{2}|LP2985|LP5907|SPX3819|TPS7A|LM3940|AP2112|AP2204|MIC5219|MCP1700|SE8117|SM1117|LDO|线性稳压/i,
 			purpose: '线性稳压器（LDO，低压差线性稳压）：把输入电压线性降压并稳定到低压（常见 5V→3.3V、5V→1.8V），给主控、传感器等后级供电；外围通常只有输入/输出滤波电容，电路简单、噪声低但会发热。',
 			checks: [
 				'断电先测：VIN 对 GND、VOUT 对 GND 的二极管档阻值都应有几百以上；为 0Ω 说明本级或后级短路。',
@@ -104,7 +104,7 @@
 			id: 'dcdc-buck',
 			cat: 'power',
 			label: '开关降压（Buck DC-DC）',
-			match: /MP1584|MP2307|MP2315|MP2359|MP2143|LM2596|LM2576|XL4015|XL4005|XL1509|TPS5430|TPS5622|SY8\d{3}|RY8\d{3}|AOZ\d|JW50\d|BUCK|DC-?DC/i,
+			match: /MP1584|MP2307|MP2315|MP2359|MP2143|LM2596|LM2576|LM2577|XL4015|XL4005|XL1509|XL6009|XL6019|MT3608|MT2492|MT3410|CX88\d\d|JW5\d{2}|TPS5430|TPS5622|TPS5632|SY8\d{3}|RY8\d{3}|SY8089|AOZ\d|LP6485|ETA\d{4}|BUCK|DC-?DC|降压|升压/i,
 			purpose: '开关降压（Buck）：内部开关管配合外部电感、续流二极管/同步管与输出电容，把较高电压降到目标电压，效率明显高于 LDO，适合大电流或大压差场景。',
 			checks: [
 				'测输入 VIN 与输出 VOUT 是否稳定（如 12V→5V、5V→3.3V）；输出 = VFB × (1 + R上/R下)，核对分压电阻。',
@@ -122,7 +122,7 @@
 			id: 'charge',
 			cat: 'power',
 			label: '锂电池充电管理',
-			match: /TP4056|TP5100|TP4057|IP2312|IP5306|IP2315|CN3065|CN3791|CN3767|ETA\d{4}|BQ25\d{2}|充电管理/i,
+			match: /TP4056|TP5100|TP4057|IP2312|IP5306|IP2315|CN3065|CN3791|CN3767|ETA\d{4}|BQ25\d{2}|BQ24\d{2}|SLM4054|LP4056|充电管理|锂电池.*充电|充电(芯片|IC)/i,
 			purpose: '锂电池充电管理：TP4056 为 1A 线性充电，PROG 脚电阻决定恒流电流 Ibat=1200/Rprog（常见 1.2kΩ→1A）；CHRG/STDBY 为状态指示输出。',
 			checks: [
 				'测输入 VIN≈5V、电池端 BAT 电压应随充电上升；电池 0V 可能保护板锁死，先用带载/激活或换电芯测试。',
@@ -134,12 +134,44 @@
 				'充不满/反复重启：电池老化内阻大，或散热不足触发热调节',
 			],
 		},
+		{
+			id: 'vref',
+			cat: 'power',
+			label: '电压基准 / 基准源',
+			match: /TL431|LM431|AZ431|KA431|REF30\d\d|REF31\d\d|REF50\d\d|LM4040|LM385|ADR5\d\d|ADR4\d\d|电压基准|基准源|Voltage Reference/i,
+			purpose: '电压基准（如 TL431、REF30xx）：给 ADC、比较器或开关电源反馈环路提供稳定参考电压；TL431 是可控精密稳压源（REF 脚约 2.5V，VKA = VREF×(1+R1/R2)）。',
+			checks: [
+				'测阴极 K 与阳极 A 之间电压是否与分压电阻设定值一致（TL431：VKA≈2.5V×(1+R上/R下)）。',
+				'测 REF 脚电压约 2.5V（TL431）；偏低/为零查 REF 脚对地电容是否漏电、分压电阻是否虚焊或阻值贴错。',
+				'示波器看基准输出纹波/噪声：基准不稳会导致 ADC 读数漂移或电源输出抖动。',
+				'TL431 常见 SOT-23 / TO-92 封装，注意引脚排列（K/REF/A）与丝印核对。',
+			],
+			faults: [
+				'基准偏低：分压电阻贴错、REF 电容漏电或芯片损坏',
+				'输出抖动：反馈环路电容/负载不稳或假货基准器件',
+				'基准为零：REF 脚虚焊或器件击穿',
+			],
+		},
+		{
+			id: 'reset-ic',
+			cat: 'compute',
+			label: '复位 / 电压监控芯片',
+			match: /MAX809|MAX810|MAX811|TPS3823|TPS3828|MCP130|MCP131|XC61C|XC61CN|S808|HT7033|CAT809|APX803|IMP809|STM809|复位芯片|电压监控|电源监控/i,
+			purpose: '复位 / 电压监控芯片：监测主电源电压，上电时保持 RESET 低电平约 100~300ms 待电源稳定后再释放，掉电/欠压时重新拉低复位，防止 MCU 跑飞；也常用于外部手动复位。',
+			checks: [
+				'测 VCC 供电与 RESET 输出脚：上电瞬间 RESET 应为低电平一段时间后变高（高有效输出型或低有效型按型号区分）。',
+				'RESET 一直低：先查是否有人为按下复位键、复位电容漏电或后级短路；再怀疑该监控芯片本身。',
+				'RESET 一直高不动作：测芯片 VCC 是否正常、阈值电压（如 3.0V/3.3V/4.63V 版本）是否选型匹配。',
+				'若 RESET 被外部电路强行拉低，先断开后级确认是前级还是后级故障。',
+			],
+			faults: ['MCU 反复复位：供电跌落、复位芯片误触发或复位线受干扰', '一直复位：复位电容漏电/虚焊短路或芯片损坏', '发烫：VCC 与 GND 短路'],
+		},
 		// ============ 主控/逻辑 ============
 		{
 			id: 'power-monitor',
 			cat: 'compute',
 			label: '电流 / 功率监测芯片（INA2xx）',
-			match: /INA219|INA226|INA228|INA230|INA233|INA236|INA237|INA238|INA239|INA260|INA3221|INA180|INA199|电流.*监测|功率监控|电流监控/i,
+			match: /INA219|INA226|INA228|INA230|INA233|INA236|INA237|INA238|INA239|INA240|INA260|INA181|INA190|INA199|INA180|INA293|INA3221|ACS712|ACS758|ACS7120|电流.*监测|功率监控|电流监控|功率计|电量计|库仑计/i,
 			purpose: '高精度电流 / 功率监测芯片（如 INA226）：测量串联在回路里的分流电阻两端微小压降得到电流，同时测总线电压，经 I2C 输出电流、电压与功率，并可通过 ALERT 脚报警；常用于 USB 各端口电流/功耗监控与过流保护。',
 			checks: [
 				'测 VS 供电（常见 3.3V）与 I2C 上拉：SDA/SCL 空闲应为高电平（3.3V），被拉死为 0V 查上拉或总线占用。',
@@ -158,7 +190,7 @@
 			id: 'mcu',
 			cat: 'compute',
 			label: '主控/微控制器（MCU）',
-			match: /STM32|STM8|GD32|CH32|CH57\d|ESP32|ESP8266|CC25\d\d|CC254\d|STC(8|12|15|32)|ATmega|ATtiny|AT89|PIC\d|MSP430|NRF52|NRF24|C8051|LPC\d|RA4M|R7FA|MIMXRT|K64|S32K|MCU|单片机/i,
+			match: /STM32|STM8|GD32|CH32|CH57\d|CH579|CH571|ESP32|ESP8266|CC25\d\d|CC254\d|STC(8|12|15|32)|ATmega|ATtiny|AT89|PIC\d|MSP430|NRF52|NRF24|C8051|LPC\d|RA4M|R7FA|MIMXRT|K64|S32K|AT32|HC32|MM32|APM32|BL602|BL702|BL702|BK72\d\d|W806|Hi3861|RTL87\d\d|TXW8\d|MCU|单片机|微控制器/i,
 			purpose: '主控/微控制器：按固件完成采集、控制与通信。芯片要正常工作，供电、复位、时钟、BOOT/下载口四件事必须同时成立。',
 			checks: [
 				'沿每个电源脚量电压（3.3V/1.8V 等）并看就近去耦电容；不要只量稳压器输出。',
@@ -190,6 +222,20 @@
 			],
 		},
 		{
+			id: 'audio-amp',
+			cat: 'compute',
+			label: '音频功放 / 音频驱动',
+			match: /PAM8\d{3}|LM386|MAX98357|NS41\d\d|NS42\d\d|TDA2822|TDA7052|CD8002|8002A|XPT8871|MIX2018|音频功放|功率放大|音频放大/i,
+			purpose: '音频功率放大芯片（如 PAM8403、MAX98357）：把 MCU/DAC 的微弱音频信号放大后驱动扬声器；D 类功放效率高，常配 LC 输出滤波或直接驱动喇叭。',
+			checks: [
+				'测 PVDD/VDD 供电与使能/关断脚（如 PAM8403 的 SHUTDOWN 应为高电平使能）；测输入端是否有音频信号。',
+				'无声：先查输入耦合电容与静音控制脚电平，再看输出端是否接有喇叭并测输出中点直流电压（单电源约 VDD/2）。',
+				'输出端发烫/电流大：怀疑喇叭短路、输出电容击穿或芯片内部 MOS 击穿。',
+				'声音破音/失真：供电不足、喇叭阻抗不匹配或输入信号过大。',
+			],
+			faults: ['完全无声：芯片未使能、电源缺失或输出端虚焊', '一边有声一边无声：对应通道损坏或喇叭引线断', '发烫：喇叭短路或负载阻抗过低'],
+		},
+		{
 			id: 'timer555',
 			cat: 'compute',
 			label: '定时器（NE555 类）',
@@ -206,7 +252,7 @@
 			id: 'logic',
 			cat: 'compute',
 			label: '逻辑门/缓冲器',
-			match: /74(HC|HCT|LVC|LV|AHC|AC|LS|ALS)\d{2,4}|CD40\d{2}|SN74|NC7S|逻辑门|反相器|缓冲器/i,
+			match: /74(HC|HCT|LVC|LV|AHC|AC|LS|ALS|AVC)\d{2,4}|SN74|CD40\d{2}|NC7S|TXS01\d\d|TXB01\d\d|PCA9306|LVC16T245|逻辑门|反相器|缓冲器|电平转换|电平移位/i,
 			purpose: '数字逻辑门/电平缓冲/反相器：做信号整形、电平隔离、门控或简单组合逻辑；常见 74HC 系列。',
 			checks: [
 				'测 VCC 电压与去耦电容；测输入/输出逻辑电平是否与真值表一致。',
@@ -232,7 +278,7 @@
 			id: 'adc-sensor',
 			cat: 'compute',
 			label: 'ADC/传感器芯片',
-			match: /HX711|ADS1\d{2,3}|MAX3010\d|MAX6675|DS18B20|SHT[23]\d|BMP2\d\d|MPU6\d\d|ICM20\d|VL53L\d|TM1637|ADC|传感器/i,
+			match: /HX711|HX710|CS1237|ADS1\d{2,3}|PCF8591|MAX3010\d|MAX6675|MAX3185\d|MAX31865|DS18B20|DHT1\d|DHT2\d|AM2302|SHT[234]\d|BMP[23]\d\d|MPU6\d\d|MPU9\d\d|ICM20\d|ICM42\d\d|QMI8658|QMC5883|LIS3DH|HMC5883|VL53L\d|TM1637|A3144|OH137|ADC|传感器|温湿度|加速度计|陀螺仪|霍尔|气压/i,
 			purpose: '专用采样/传感器器件：把压力、称重、温度、姿态等物理量转成数字/模拟信号给 MCU；多数对供电和参考电压敏感。',
 			checks: [
 				'测电源与参考电压（如 HX711 的 AVDD 与 DVDD），看是否干净稳定。',
@@ -242,6 +288,20 @@
 			faults: ['无读数/通信失败：上拉电阻缺失、地址不对或传感器虚焊', '读数漂移：供电噪声或参考端不稳'],
 		},
 		// ============ 通信 ============
+		{
+			id: 'usb-mux',
+			cat: 'interface',
+			label: 'USB / 信号切换开关（多路复用）',
+			match: /CH440|CH442|CH443|CH444|TS3USB221|TS3USB30|TS5USBC|FSA2567|PI3USB|TMUX\d+|SGM722|SGM7222|WAS4726|USB切换|USB复用|信号切换/i,
+			purpose: 'USB / 高速信号切换（多路复用）开关：用 SEL/D 选择脚在两路信号之间切换，常用于 USB 口在 Hub、烧录口、OTG 或不同接口之间复用（如 CH440 为 1:2 双向高速模拟开关）。',
+			checks: [
+				'测 VCC 供电与 SEL/选择脚电平：SEL 电平决定通道 A/B，控制脚悬空可能导致通道乱跳。',
+				'断电测公共端到 A/B 两路的通断：常闭通道应导通（几 Ω），选中通道导通电阻一般几 Ω 以内。',
+				'某一路不通：先查 SEL 电平是否切换，再测对应通道引脚是否虚焊、ESD 器件是否击穿。',
+				'高速信号眼图/掉速：走线等长、供电纹波与开关导通电容影响，优先确认信号完整性。',
+			],
+			faults: ['通道切不过来：SEL 控制脚虚焊/驱动缺失', '某路不通：通道引脚虚焊或内部开关损坏', '信号误码：ESD 器件击穿漏电或供电异常'],
+		},
 		{
 			id: 'usb-hub',
 			cat: 'interface',
@@ -285,7 +345,7 @@
 			id: 'usb-uart',
 			cat: 'interface',
 			label: 'USB 转串口（桥接芯片）',
-			match: /CH340|CH341|CH343|CH9102|CP2102|CP2104|CP2108|FT232|FT2232|PL2303|USB.?UART|USB.?TTL/i,
+			match: /CH340|CH341|CH342|CH343|CH344|CH347|CH9102|CP2102|CP2104|CP2108|CP2102N|FT232|FT2232|FT230|FT231|PL2303|USB.?UART|USB.?TTL|USB转串口/i,
 			purpose: 'USB 转串口桥接芯片：把电脑 USB 转为 TTL 串口（TXD/RXD），用于下载程序、打印调试日志或与上位机通信。',
 			checks: [
 				'CH340：VCC 5V 时 V3 脚应约 3.3V（外接电容到地）；V3 异常先查电容与芯片。',
@@ -367,7 +427,7 @@
 			id: 'eeprom-flash',
 			cat: 'memory',
 			label: 'EEPROM / NOR Flash',
-			match: /AT24C|24C\d{2}|93C\d{2}|W25Q|25Q\d|25X\d|SST25|GD25|MX25|W25X|FM24|EEPROM|FLASH|SPI.?FLASH/i,
+			match: /AT24C|24C\d{2}|24AA\d+|24FC\d+|CAT24|M24C\d|93C\d{2}|W25Q|25Q\d|25X\d|GD25|BY25|XT25|EN25|FM25|AT45|SST25|MX25|W25X|FM24|EEPROM|FLASH|SPI.?FLASH|NOR.?FLASH/i,
 			purpose: '非易失存储：EEPROM（24Cxx，I2C）存配置/校准参数；NOR Flash（W25Qxx，SPI）存固件、字库、图片等。',
 			checks: [
 				'测 VCC（常见 3.3V）与去耦；I2C 型看 SCL/SDA 是否有上拉（约 4.7kΩ）到 VCC。',
@@ -390,6 +450,20 @@
 			faults: ['开机不稳定：电源纹波大、VREF 偏移', '随机死机：数据线虚焊或时序/等长问题'],
 		},
 		// ============ 时钟 ============
+		{
+			id: 'rtc',
+			cat: 'clock',
+			label: '实时时钟（RTC）芯片',
+			match: /PCF8563|PCF8523|PCF85063|DS1302|DS1307|DS3231|RX8025|RV-?3028|RV-?8803|MCP7940|SD3078|实时时钟|RTC/i,
+			purpose: '实时时钟（RTC）芯片：外接 32.768kHz 晶振（部分型号内置）提供年月日时分秒计时，主电源掉电后由纽扣电池/VBAT 维持计时，通过 I2C/SPI 三线口给 MCU 提供时间。',
+			checks: [
+				'测主供电 VCC 与备用电池电压 VBAT/BACKUP（常见 3V 纽扣电池）：掉电不走时先测备电与二极管/充电回路。',
+				'测 32.768kHz 晶振两端是否起振（示波器探头会拉停，需高阻或看频率输出脚）；不起振查负载电容与焊接。',
+				'I2C 地址扫描能读到（PCF8563 常见 0x51，DS3231 0x68）；读不到查 SDA/SCL 上拉与 INT 脚是否被拉低。',
+				'走时不准：晶振频偏/负载电容不匹配或电池电压低导致寄存器复位。',
+			],
+			faults: ['掉电不走：备用电池耗尽/虚焊或 VBAT 供电路径断开', 'I2C 读不到：上拉缺失、地址冲突或芯片供电缺失', '时间乱跳：晶振虚焊受潮或寄存器配置错误'],
+		},
 		{
 			id: 'crystal',
 			cat: 'clock',
@@ -423,7 +497,7 @@
 			id: 'tvs-zener',
 			cat: 'protection',
 			label: 'TVS/ESD/稳压二极管',
-			match: /SMAJ|SMBJ|SMCJ|P6KE|PESD|ESD\w|TVS|BZX|BZT|MM3Z|MMSZ|USBLC|SRV05|NUP\d|SP05|TPD\d|DESD|CDSOT|1N47\d\d|1N52\d\d|ZENER|稳压管|瞬态抑制/i,
+			match: /SMAJ|SMBJ|SMCJ|SMF\d|P6KE|PESD|ESD\w|ESD[0-9]|TVS|BZX|BZT|MM3Z|MMSZ|USBLC|SRV05|NUP\d|SP05|TPD\d|DESD|CDSOT|SM712|WE05|ULC\d|1N47\d\d|1N52\d\d|ZENER|稳压管|瞬态抑制|静电保护/i,
 			purpose: '过压保护器件：TVS/ESD 在受到静电或浪涌时迅速导通把电压钳在安全范围，保护后级；稳压二极管利用反向击穿做基准或钳位。',
 			checks: [
 				'断电二极管档：TVS 单向型正向 0.5~0.7V、反向 OL；双向型正反均 OL 或对称压降；稳压管正向 0.7V、反向为稳压值附近（普通档不一定能量出）。',
@@ -476,7 +550,7 @@
 			id: 'optocoupler',
 			cat: 'discrete',
 			label: '光耦（光电耦合器）',
-			match: /PC817|PC81\d|EL357|EL81\d|TLP\d{3}|6N137|6N136|4N35|TCMT|光耦|OPTO/i,
+			match: /PC817|PC81\d|PC123|EL357|EL81\d|LTV-?\d+|TLP-?\d{3}|6N137|6N136|4N35|TCMT|光耦|OPTO/i,
 			purpose: '光电耦合器：用光把输入侧与输出侧电气隔离，常用于开关电源反馈、PLC 输入隔离、通信隔离；输入为内部 LED，输出为光电三极管。',
 			checks: [
 				'输入侧（1/2 脚或 LED 脚）二极管档应约 1.0~1.3V 点亮/有压降；开路的先查限流电阻。',
@@ -795,7 +869,16 @@
 	}
 
 	function haystackOf(c) {
-		return [c.designator, c.name, c.value, c.footprint, c.manufacturer, c.manufacturerId, c.supplierId, propsText(c.props)]
+		// 不再拼 footprint：封装串里的 LS5.0（引脚跨距）、SOT-23、USB-C-SMD 等字样容易误伤规则
+		return [c.designator, c.name, c.value, c.manufacturer, c.manufacturerId, c.supplierId, propsText(c.props)]
+			.map(upper)
+			.join(' ');
+	}
+
+	// 描述性文本（立创名称 / 描述 / 类型 + 型号名）：仅在常规规则都没命中、且位号是芯片类（U/IC/无位号）时做兜底功能识别
+	function descHayOf(c) {
+		c = c || {};
+		return [propField(c.props, 'LCSC Part Name'), propField(c.props, 'Description'), propField(c.props, 'Type'), c.name, c.value]
 			.map(upper)
 			.join(' ');
 	}
@@ -805,6 +888,91 @@
 	var NON_IC_PREFIX = /^(R|RN|RP|C|CE|L|FB|D|LED|ZD|TVS|F|FU|PPTC|TP|J|CN|P|H|SW|KEY|Q|Y|X|BZ|LS|SPK|ANT|MH|FID|BT|MIC|FAN|MOTOR|USB|CARD|SCREW|CONN?|JP)$/;
 	// 保护器件型号（ESD/TVS 阵列等）：即使位号是 U，也不能被 LDO/DC-DC/充电管理规则当成电源 IC
 	var PROTECT_DEVICE_RE = /USBLC|SRV05|NUP\d|SP05|TPD\d|PESD|ESD\d|SMBJ|SMAJ|SMCJ|P6KE|TVS|BZX|MM3Z|MMSZ/i;
+
+	// 芯片位号（U / IC 等）优先按“芯片”理解：不允许被连接器 / 阻容感 / 蜂鸣器 / 开关 / 结构件等规则抢走
+	// （连接器常用 J/CN/USB/P 等，电容 C、电阻 R、电感 L 都有各自位号前缀，互不干扰）
+	var IC_PREFIX = /^(U|IC|NU|PU|MCU|SOC|DSP|FPGA|CPLD)$/;
+	var IC_SKIP_RULE_IDS = {
+		connector: 1,
+		'connector-generic': 1,
+		switch: 1,
+		buzzer: 1,
+		structure: 1,
+		testpoint: 1,
+		relay: 1,
+		resistor: 1,
+		'resistor-generic': 1,
+		capacitor: 1,
+		'capacitor-generic': 1,
+		inductor: 1,
+		'inductor-generic': 1,
+		potentiometer: 1,
+	};
+
+	// 描述关键词兜底（另一块板子上遇到未收录型号时，靠立创名称/描述里“它是干什么的”归类）
+	// 只返回内置规则 id，具体文案复用 PART_RULES；顺序：先具体功能，后泛称
+	var KEYWORD_RULES = [
+		{ re: /集线器|USB\s*HUB|HUB\s*(控制|芯片)/i, id: 'usb-hub' },
+		{ re: /读卡器|SD\/TF.*(控制|芯片)|存储卡.*(控制|芯片)/i, id: 'card-reader' },
+		{ re: /快充.*(受电|诱骗|协议)|受电(芯片|控制)|诱骗(芯片|协议)|PD\s*协议/i, id: 'usb-pd-sink' },
+		{ re: /负载开关|限流开关|配电开关|电源分配开关|USB\s*电源开关/i, id: 'load-switch' },
+		{ re: /电流.*(监测|监控|检测)|功率监控|功率计|电量计|库仑计/, id: 'power-monitor' },
+		{ re: /USB.*(转|to).*(串口|UART|TTL)|串口.*(桥接|转换)/i, id: 'usb-uart' },
+		{ re: /RS-?232/i, id: 'rs232' },
+		{ re: /RS-?485/i, id: 'rs485' },
+		{ re: /CAN\s*(收发|总线|控制|收发器)/i, id: 'can' },
+		{ re: /以太网|ETHERNET|网络\s*PHY/i, id: 'ethernet' },
+		{ re: /SD\s*卡|存储卡/i, id: 'card-reader' },
+		{ re: /IO\s*扩展|移位寄存器/i, id: 'io-expander' },
+		{ re: /EEPROM|NOR\s*FLASH|SPI\s*FLASH|NAND|闪存/i, id: 'eeprom-flash' },
+		{ re: /SDRAM|DDR\d?|PSRAM|SRAM|运行内存/i, id: 'memory-dram' },
+		{ re: /实时时钟|RTC/i, id: 'rtc' },
+		{ re: /基准(源|电压)|Voltage\s*Reference/i, id: 'vref' },
+		{ re: /复位(芯片|IC|监控)|电压监控|电源监控/i, id: 'reset-ic' },
+		{ re: /音频(功放|放大|驱动)|功率放大/, id: 'audio-amp' },
+		{ re: /USB.*(切换|复用)|信号切换|模拟开关/i, id: 'usb-mux' },
+		{ re: /微控制器|单片机|MCU|Cortex-?M\d|RISC-?V.*(处理器|内核)|处理器/i, id: 'mcu' },
+		{ re: /运算放大器|运放|比较器/, id: 'opamp' },
+		{ re: /逻辑(门|IC|芯片)|缓冲器|反相器|电平转换|电平移位|施密特/i, id: 'logic' },
+		{ re: /电机驱动|步进驱动|达林顿|驱动阵列/, id: 'driver' },
+		{ re: /模数转换|ADC|传感器|温湿度|加速度计|陀螺仪|霍尔|气压/i, id: 'adc-sensor' },
+		{ re: /线性稳压|低压差|LDO/i, id: 'ldo' },
+		{ re: /降压|升压|升降压|开关稳压|稳压器/, id: 'dcdc-buck' },
+		{ re: /锂电池.*充电|充电管理|充电(芯片|IC)|Charger/i, id: 'charge' },
+		{ re: /晶振|振荡器|谐振器/, id: 'crystal' },
+		{ re: /静电(保护|抑制)|瞬态抑制|TVS|ESD/i, id: 'tvs-zener' },
+		{ re: /肖特基|整流二极管|开关二极管|二极管/, id: 'diode-schottky-rect' },
+		{ re: /MOSFET|MOS\s*管|场效应|N沟道|P沟道/i, id: 'mosfet' },
+		{ re: /三极管|BJT|双极型/i, id: 'bjt' },
+		{ re: /光耦|光电耦合/, id: 'optocoupler' },
+		{ re: /继电器|RELAY/i, id: 'relay' },
+		{ re: /发光二极管|LED/i, id: 'led' },
+		{ re: /蜂鸣器|扬声器|喇叭/, id: 'buzzer' },
+		{ re: /按键|轻触开关|拨动开关|拨码开关/, id: 'switch' },
+	];
+	var RULE_BY_ID = null;
+	function ruleById(id) {
+		if (!RULE_BY_ID) {
+			RULE_BY_ID = {};
+			var i;
+			for (i = 0; i < PART_RULES.length; i++) RULE_BY_ID[PART_RULES[i].id] = PART_RULES[i];
+			for (i = 0; i < PREFIX_RULES.length; i++) if (!RULE_BY_ID[PREFIX_RULES[i].id]) RULE_BY_ID[PREFIX_RULES[i].id] = PREFIX_RULES[i];
+		}
+		return RULE_BY_ID[id] || null;
+	}
+	// 芯片位号（U/IC）用描述关键词兜底时，不允许被“发光二极管/蜂鸣器/按键/继电器”这类非芯片类别抢走
+	var IC_KEYWORD_SKIP_IDS = { led: 1, buzzer: 1, switch: 1, relay: 1, crystal: 1 };
+	function keywordRuleFor(comp, isIcPref) {
+		var dh = descHayOf(comp);
+		if (!dh) return null;
+		for (var i = 0; i < KEYWORD_RULES.length; i++) {
+			if (!KEYWORD_RULES[i].re.test(dh)) continue;
+			if (isIcPref && IC_KEYWORD_SKIP_IDS[KEYWORD_RULES[i].id]) continue;
+			var r = ruleById(KEYWORD_RULES[i].id);
+			if (r) return r;
+		}
+		return null;
+	}
 
 	// ------------------------------------------------------------------
 	// 用户自定义元件资料（立创库里没有 / 规则判不准时，用面板里的「添加窗口」补充）
@@ -886,14 +1054,27 @@
 		var hay = haystackOf(comp);
 		var i;
 		var pref0 = prefixOf(comp.designator);
+		var isIcPref = !!(pref0 && IC_PREFIX.test(pref0));
 		var pnText = upper([comp.name, comp.value].join(' '));
 		var isProtect = PROTECT_DEVICE_RE.test(pnText);
 		for (i = 0; i < PART_RULES.length; i++) {
-			if (POWER_IC_RULE_IDS[PART_RULES[i].id] && ((pref0 && NON_IC_PREFIX.test(pref0)) || isProtect)) continue;
-			if (PART_RULES[i].match.test(hay)) return PART_RULES[i];
+			var pr = PART_RULES[i];
+			if (POWER_IC_RULE_IDS[pr.id] && ((pref0 && NON_IC_PREFIX.test(pref0)) || isProtect)) continue;
+			if (isIcPref && IC_SKIP_RULE_IDS[pr.id]) continue;
+			if (pr.match.test(hay)) return pr;
 		}
-		// 前缀匹配：优先用位号前缀匹配（对 U/R/C 等更准确）
-		var pref = prefixOf(comp.designator);
+		// 1) 晶振位号（Y/X/XTAL/OSC）：封装或名称里带晶振特征时归入具体“晶振/振荡器”规则（haystack 已不含 footprint，这里单独看）
+		if (/^(Y|X|XTAL|OSC)$/.test(pref0) && /CRYSTAL|XTAL|HC-?49|3225|5032|OSC/i.test(upper(comp.footprint) + ' ' + upper(comp.name) + ' ' + upper(comp.value))) {
+			var cr0 = ruleById('crystal');
+			if (cr0) return cr0;
+		}
+		// 2) 常规规则没命中：芯片类位号（或没写位号）再看立创名称/描述里的功能关键词
+		if (isIcPref || !pref0) {
+			var kwr = keywordRuleFor(comp, isIcPref);
+			if (kwr) return kwr;
+		}
+		// 2) 前缀匹配：优先用位号前缀匹配（对 U/R/C 等更准确）
+		var pref = pref0;
 		if (pref) {
 			for (i = 0; i < PREFIX_RULES.length; i++) {
 				var r = PREFIX_RULES[i];

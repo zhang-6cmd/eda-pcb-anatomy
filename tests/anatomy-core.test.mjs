@@ -645,3 +645,79 @@ test('T22 v1.1.7：芯片误判修复（立创库属性/封装 LS 误匹配）�
 		assert.ok(built.includes(needle), `构建产物应包含 ${needle}`);
 	}
 });
+test('T23 v1.1.8：换板子也准——芯片位号保护、描述关键词兜底、扩展常见器件规则', () => {
+	// 1) 位号 U/IC 保护：即使属性/描述里有连接器、蜂鸣器、阻容字样，也不能把芯片判成非芯片
+	let c = core.classifyComponent({
+		designator: 'U2',
+		name: 'XYZ-HUB-7',
+		footprint: 'LQFP-48_L7.0-W7.0-P0.50-LS9.0-BL',
+		props: { 'LCSC Part Name': 'USB 2.0 高速7端口集线器控制器（带 USB 接口连接器说明）' },
+	});
+	assert.equal(c.ruleId, 'usb-hub', 'U2 应判为 usb-hub');
+	assert.equal(c.catId, 'interface');
+	c = core.classifyComponent({ designator: 'U3', name: 'ABC-UNKNOWN', props: { 'LCSC Part Name': '16P Type-C 连接器母座' } });
+	assert.notEqual(c.catId, 'connector', 'U 位号不能被连接器规则抢走');
+	assert.notEqual(c.ruleId, 'buzzer');
+	c = core.classifyComponent({ designator: 'U4', name: 'DEF-UNKNOWN', props: { 'LCSC Part Name': 'LS5.0 蜂鸣器' } });
+	assert.equal(c.ruleId, 'ic-generic', 'U 位号兜底应为集成电路');
+
+	// 2) 未收录型号：靠立创名称/描述关键词兜底（只在常规规则未命中且为芯片位号时启用）
+	const byDesc = [
+		['U50', 'UNKNOWN-1', '这是一颗基于 ARM Cortex-M3 的微控制器，内置 Flash', 'mcu', 'compute'],
+		['U51', 'UNKNOWN-2', '3.3V 低压差线性稳压器（LDO），最大输出 500mA', 'ldo', 'power'],
+		['U52', 'UNKNOWN-3', '高精度电流监测芯片，I2C 接口输出功率', 'power-monitor', 'compute'],
+		['U53', 'UNKNOWN-4', 'USB 2.0 集线器控制器，4 端口', 'usb-hub', 'interface'],
+		['U54', 'UNKNOWN-5', 'USB 转串口芯片，支持 3Mbps', 'usb-uart', 'interface'],
+		['U55', 'UNKNOWN-6', '2.5V 电压基准源，SOT-23', 'vref', 'power'],
+		['U56', 'UNKNOWN-7', '实时时钟 RTC 芯片，I2C 接口', 'rtc', 'clock'],
+		['U57', 'UNKNOWN-8', '3W D 类音频功放芯片', 'audio-amp', 'compute'],
+		['U58', 'UNKNOWN-9', 'USB 信号切换开关（1:2 多路复用）', 'usb-mux', 'interface'],
+		['U59', 'UNKNOWN-10', '电源电压监控芯片，上电复位输出', 'reset-ic', 'compute'],
+		['U60', 'UNKNOWN-11', '8 位双向电平转换芯片，TXS 系列', 'logic', 'compute'],
+		['U61', 'UNKNOWN-12', '16Mbit SPI NOR Flash 存储器', 'eeprom-flash', 'memory'],
+		['U62', 'UNKNOWN-13', '肖特基二极管', 'diode-schottky-rect', 'discrete'],
+		['U63', 'UNKNOWN-14', 'N 沟道 MOSFET 场效应管', 'mosfet', 'discrete'],
+	];
+	for (const [des, name, desc, ruleId, catId] of byDesc) {
+		c = core.classifyComponent({ designator: des, name, props: { Description: desc } });
+		assert.equal(c.ruleId, ruleId, `${des}（${desc}）应判为 ${ruleId}，实际 ${c.ruleId}`);
+		assert.equal(c.catId, catId, `${des} 类别应为 ${catId}`);
+	}
+	// 描述里同时出现“内置 LDO”的芯片：强功能优先（MCU / 快充受电）
+	assert.equal(core.classifyComponent({ designator: 'U70', name: 'MY-MCU', props: { Description: 'MCU 内置 LDO 和复位电路' } }).ruleId, 'mcu');
+	// 非芯片位号不会被描述关键词劫持
+	assert.equal(core.classifyComponent({ designator: 'R1', name: 'TEST', props: { Description: '这颗电阻用于电流检测' } }).ruleId, 'resistor');
+	assert.equal(core.classifyComponent({ designator: 'C1', name: 'TEST', props: { Description: 'LDO 输出滤波电容' } }).ruleId, 'capacitor');
+	assert.equal(core.classifyComponent({ designator: 'D1', name: 'SMBJ5.0CA', props: { Description: 'TVS 静电保护' } }).ruleId, 'tvs-zener');
+	// 真实型号里出现 ESD/TVS 的 U 位号仍归保护，不会被电源 IC 规则误判
+	assert.equal(core.classifyComponent({ designator: 'U95', name: 'USBLC6-2SC6' }).ruleId, 'tvs-zener');
+
+	// 3) 新增/扩展的常见器件规则
+	const expect2 = [
+		[{ designator: 'U80', name: 'TL431' }, 'vref', 'power'],
+		[{ designator: 'U81', name: 'PCF8563T' }, 'rtc', 'clock'],
+		[{ designator: 'U82', name: 'PAM8403' }, 'audio-amp', 'compute'],
+		[{ designator: 'U83', name: 'TS3USB221A' }, 'usb-mux', 'interface'],
+		[{ designator: 'U84', name: 'MAX809' }, 'reset-ic', 'compute'],
+		[{ designator: 'U85', name: 'TXS0108EPWR' }, 'logic', 'compute'],
+		[{ designator: 'U86', name: 'MT3608' }, 'dcdc-buck', 'power'],
+		[{ designator: 'U87', name: 'XL6009E1' }, 'dcdc-buck', 'power'],
+		[{ designator: 'U88', name: 'ME6219A33M3G' }, 'ldo', 'power'],
+		[{ designator: 'U89', name: 'CH342F' }, 'usb-uart', 'interface'],
+		[{ designator: 'U90', name: 'GD25Q64' }, 'eeprom-flash', 'memory'],
+		[{ designator: 'U91', name: 'INA240A2' }, 'power-monitor', 'compute'],
+		[{ designator: 'U92', name: 'ACS712ELCTR-05B-T' }, 'power-monitor', 'compute'],
+		[{ designator: 'U93', name: 'MAX31855' }, 'adc-sensor', 'compute'],
+		[{ designator: 'U94', name: 'LTV-817S' }, 'optocoupler', 'discrete'],
+	];
+	for (const [comp, ruleId, catId] of expect2) {
+		c = core.classifyComponent(comp);
+		assert.equal(c.ruleId, ruleId, `${comp.name} 应为 ${ruleId}，实际 ${c.ruleId}`);
+		assert.equal(c.catId, catId, `${comp.name} 类别应为 ${catId}`);
+	}
+
+	// 4) 真实板 117 元件回归里的易错件依然正确
+	assert.equal(core.classifyComponent({ designator: 'USB7', name: 'KH-TYPE-C-16P', props: { 'LCSC Part Name': 'Type-C 母 卧贴', 'Connector Type': 'Type-C' } }).ruleId, 'connector');
+	assert.equal(core.classifyComponent({ designator: 'C1', name: 'CGA0603X5R106K100JT' }).ruleId, 'capacitor');
+	assert.equal(core.classifyComponent({ designator: 'R6', name: 'JER1206F1R020' }).ruleId, 'resistor');
+});
