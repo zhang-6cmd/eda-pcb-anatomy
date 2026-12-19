@@ -1,7 +1,7 @@
 {
 	"name": "eda-pcb-anatomy",
 	"type": "module",
-	"version": "1.6.0",
+	"version": "1.7.0",
 	"description": "PCB 解剖台 · 元件作用助手 —— 嘉立创EDA专业版扩展（点选 PCB 元件查看电路作用与测量辅助判断）",
 	"author": "至境 ZhiJing <zhijing@example.com>",
 	"license": "Apache-2.0",

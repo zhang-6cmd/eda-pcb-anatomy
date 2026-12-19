@@ -371,7 +371,7 @@
 					<canvas id="board"></canvas>
 					<div class="coord" id="coord">—</div>
 					<div class="corner tl"></div><div class="corner tr"></div><div class="corner bl"></div><div class="corner br"></div>
-					<div class="hint" id="hint">点元件看作用与判断 · 选中即画出实际走线（顶层红/底层蓝），点线路可单独选中高亮，针脚名压在走线上方 · 右栏点网络名→高亮追踪 · 左上「电源树」看上电顺序 · 滚轮缩放/拖拽</div>
+					<div class="hint" id="hint">点元件看作用与判断 · 选中即画出实际走线（顶层红/底层蓝），点线路高亮整条线（同色更亮更艳），针脚名压在走线上方 · 右栏点网络名→高亮追踪 · 左上「电源树」看上电顺序 · 滚轮缩放/拖拽</div>
 					<div class="overlay-msg" id="overlayMsg"></div>
 				</div>
 			</section>
@@ -1906,6 +1906,8 @@
 			return state.conn;
 		}
 		function trackColorOf(lk) { return lk === 'top' ? '#ff4d5a' : (lk === 'bottom' ? '#3d9bff' : '#b07cff'); }
+		// 选中整条线时的高亮色：保持各自色相，更亮更艳（不发白）
+		function trackHotColorOf(lk) { return lk === 'top' ? '#ff2e55' : (lk === 'bottom' ? '#22b8ff' : '#c06bff'); }
 		function traceArcPath(c2, tr) {
 			var x1 = tr.x1, y1 = tr.y1, x2 = tr.x2, y2 = tr.y2;
 			var dx = x2 - x1, dy = y2 - y1, chord = Math.sqrt(dx * dx + dy * dy);
@@ -2014,7 +2016,17 @@
 			}
 			return Math.sqrt((tr.x2 - tr.x1) * (tr.x2 - tr.x1) + (tr.y2 - tr.y1) * (tr.y2 - tr.y1));
 		}
+		function netHighlightInfo(net) {
+			var idx = state.routeIdx || {};
+			var arr = (idx.byNet && idx.byNet[net]) || [];
+			var len = 0;
+			for (var i = 0; i < arr.length; i++) len += trackLengthMil(arr[i]);
+			var varr = (idx.viaByNet && idx.viaByNet[net]) || [];
+			return { count: arr.length, len: len, vias: varr.length };
+		}
 		function trackTooltipText(tr) {
+			var info = netHighlightInfo(tr.net);
+			if (info.count > 1) return (tr.net || '未命名网络') + ' · 整条线 ' + info.count + ' 段 · 总长 ' + Math.round(info.len) + ' mil · 宽 ' + Math.round(num(tr.w, 0)) + ' mil';
 			return (tr.net || '未命名网络') + ' · ' + trackLayerText(tr.lk) + ' · 长 ' + Math.round(trackLengthMil(tr)) + ' mil · 宽 ' + Math.round(num(tr.w, 0)) + ' mil';
 		}
 		function trackTooltipAnchor(tr) {
@@ -2025,24 +2037,40 @@
 			var a = toScreen(tr.x1, tr.y1), b = toScreen(tr.x2, tr.y2);
 			return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
 		}
-		function drawSelectedTrack(tr, s) {
-			var col = trackColorOf(tr.lk);
-			var lw = clamp((tr.w || 8) * s, 1.5, 4.2);
+		// 选中整条线：同一网络的所有线段（跨顶层/底层/内层）一起高亮，按各自层色提亮 + 同色光晕（不发白）
+		function drawSelectedNet(trs, s) {
+			if (!trs || !trs.length) return;
 			ctx.save();
 			ctx.lineCap = 'round'; ctx.lineJoin = 'round';
-			ctx.strokeStyle = col; ctx.lineWidth = lw + 5; ctx.globalAlpha = 0.5;
-			ctx.shadowColor = col; ctx.shadowBlur = 16;
-			ctx.beginPath(); strokeTrackPath(ctx, tr); ctx.stroke();
-			ctx.globalAlpha = 1; ctx.shadowColor = '#fff6c2'; ctx.shadowBlur = 8;
-			ctx.strokeStyle = '#fff6c2'; ctx.lineWidth = lw + 1;
-			ctx.beginPath(); strokeTrackPath(ctx, tr); ctx.stroke();
+			// 外发光（同色低透明，叠出“艳”的亮度）
+			for (var i = 0; i < trs.length; i++) {
+				var tr = trs[i];
+				var col = trackHotColorOf(tr.lk);
+				var lw = clamp((tr.w || 8) * s, 1.5, 4.2);
+				ctx.globalAlpha = 0.45; ctx.strokeStyle = col; ctx.shadowColor = col; ctx.shadowBlur = 20;
+				ctx.lineWidth = lw + 7;
+				ctx.beginPath(); strokeTrackPath(ctx, tr); ctx.stroke();
+			}
+			// 主线：更亮更艳的同色粗线（不画白芯）
+			for (var j = 0; j < trs.length; j++) {
+				var tr2 = trs[j];
+				var col2 = trackHotColorOf(tr2.lk);
+				var lw2 = clamp((tr2.w || 8) * s, 1.5, 4.2);
+				ctx.globalAlpha = 1; ctx.strokeStyle = col2; ctx.shadowColor = col2; ctx.shadowBlur = 12;
+				ctx.lineWidth = lw2 + 2.8;
+				ctx.beginPath(); strokeTrackPath(ctx, tr2); ctx.stroke();
+			}
 			ctx.shadowBlur = 0;
-			var pts = tr.kind === 'arc' ? traceArcPoints(tr) : [toScreen(tr.x1, tr.y1), toScreen(tr.x2, tr.y2)];
-			var ends = [pts[0], pts[pts.length - 1]];
-			for (var i = 0; i < ends.length; i++) {
-				ctx.beginPath(); ctx.arc(ends[i].x, ends[i].y, 4.2, 0, Math.PI * 2);
-				ctx.fillStyle = '#fff6c2'; ctx.fill();
-				ctx.strokeStyle = col; ctx.lineWidth = 1.6; ctx.stroke();
+			// 端点/拐点加同色圆点，让整条线读起来连续
+			for (var k = 0; k < trs.length; k++) {
+				var tr3 = trs[k];
+				var col3 = trackHotColorOf(tr3.lk);
+				var pts = tr3.kind === 'arc' ? traceArcPoints(tr3) : [toScreen(tr3.x1, tr3.y1), toScreen(tr3.x2, tr3.y2)];
+				var ends = [pts[0], pts[pts.length - 1]];
+				ctx.fillStyle = col3;
+				for (var e = 0; e < ends.length; e++) {
+					ctx.beginPath(); ctx.arc(ends[e].x, ends[e].y, 2.6, 0, Math.PI * 2); ctx.fill();
+				}
 			}
 			ctx.restore();
 		}
@@ -2050,13 +2078,14 @@
 			var box = state._tooltipBox;
 			if (!box || !tr) return;
 			var fam = getComputedStyle(document.body).fontFamily;
+			var hc = trackHotColorOf(tr.lk);
 			ctx.save();
 			ctx.font = '11px ' + fam;
 			ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
 			roundRect(ctx, box.x, box.y, box.w, box.h, 6);
 			ctx.fillStyle = 'rgba(4, 14, 26, 0.95)'; ctx.fill();
-			ctx.strokeStyle = '#fff6c2'; ctx.lineWidth = 1.2; ctx.stroke();
-			ctx.fillStyle = '#fff6c2';
+			ctx.strokeStyle = hc; ctx.lineWidth = 1.3; ctx.stroke();
+			ctx.fillStyle = hc;
 			ctx.fillText(trackTooltipText(tr), box.x + 9, box.y + box.h / 2 + 0.5);
 			ctx.restore();
 		}
@@ -2064,6 +2093,8 @@
 		// 选中元件后的实际走线：顶层红、底层蓝（内层紫），并标出过孔；支持单条走线点选高亮
 		function drawRoutes(conn, s) {
 			var idx = state.routeIdx || core.buildRouteIndex(state.routing);
+			var selNet = (state.selTrack && conn.netSet[state.selTrack.net]) ? state.selTrack.net : null;
+			var selTrs = selNet ? (idx.byNet[selNet] || []) : [];
 			ctx.save();
 			ctx.lineCap = 'round'; ctx.lineJoin = 'round';
 			var total = conn.trackCount;
@@ -2077,27 +2108,50 @@
 					var arr = idx.byNet[conn.nets[ni]] || [];
 					for (var ti = 0; ti < arr.length; ti++) {
 						var tr = arr[ti];
-						if (tr.lk !== lk || tr === state.selTrack) continue;
+						if (tr.lk !== lk || tr === state.selTrack || (selNet && tr.net === selNet)) continue;
 						var isHover = (tr === state.hoverTrack);
+						// 选中整条线时其余走线降透明，让整条高亮线更醒目
+						ctx.globalAlpha = selNet ? (isHover ? 0.85 : 0.3) : 1;
 						ctx.lineWidth = clamp((tr.w || 8) * s, 1.3, 4.2) + (isHover ? 2.2 : 0);
-						ctx.shadowBlur = isHover ? 13 : (total <= 900 ? 6 : 0);
+						ctx.shadowBlur = selNet ? 0 : (isHover ? 13 : (total <= 900 ? 6 : 0));
 						ctx.beginPath(); strokeTrackPath(ctx, tr); ctx.stroke();
 					}
 				}
 			}
+			ctx.globalAlpha = 1; ctx.shadowBlur = 0;
 			ctx.restore();
-			if (state.selTrack && conn.netSet[state.selTrack.net]) drawSelectedTrack(state.selTrack, s);
+			// 普通过孔（不在选中网络里的）
 			ctx.save();
 			for (var vi = 0; vi < conn.nets.length; vi++) {
 				var varr = idx.viaByNet[conn.nets[vi]] || [];
 				for (var vj = 0; vj < varr.length; vj++) {
+					if (selNet && conn.nets[vi] === selNet) continue;
 					var vp = toScreen(varr[vj].x, varr[vj].y);
+					ctx.globalAlpha = selNet ? 0.32 : 1;
 					ctx.beginPath(); ctx.arc(vp.x, vp.y, 3.2, 0, Math.PI * 2);
 					ctx.fillStyle = '#0a1a2a'; ctx.fill();
 					ctx.lineWidth = 1.6; ctx.shadowBlur = 0; ctx.strokeStyle = '#ffd166'; ctx.stroke();
 				}
 			}
+			ctx.globalAlpha = 1;
 			ctx.restore();
+			// 整条选中网络：所有线段按各自层色提亮高亮 + 同色过孔
+			if (selNet && selTrs.length) {
+				drawSelectedNet(selTrs, s);
+				var hv = idx.viaByNet[selNet] || [];
+				if (hv.length) {
+					ctx.save();
+					for (var hj = 0; hj < hv.length; hj++) {
+						var hp = toScreen(hv[hj].x, hv[hj].y);
+						var hc = '#ffd166';
+						ctx.beginPath(); ctx.arc(hp.x, hp.y, 3.8, 0, Math.PI * 2);
+						ctx.fillStyle = '#0a1a2a'; ctx.fill();
+						ctx.strokeStyle = hc; ctx.lineWidth = 2.4; ctx.shadowColor = hc; ctx.shadowBlur = 12; ctx.stroke();
+						ctx.beginPath(); ctx.arc(hp.x, hp.y, 1.2, 0, Math.PI * 2); ctx.fillStyle = hc; ctx.shadowBlur = 0; ctx.fill();
+					}
+					ctx.restore();
+				}
+			}
 
 			// 板图左上角图例（占位记入标签避让区，丝印针脚名不会压在它下面）
 			var fam = getComputedStyle(document.body).fontFamily;
@@ -2106,7 +2160,7 @@
 			ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
 			var hasRoutes = !!(state.routing && state.routing.tracks && state.routing.tracks.length);
 			var legend = hasRoutes
-				? ('相连 ' + conn.connected.length + ' 个元件 · ' + conn.trackCount + ' 段走线 · 点线路可单独选中')
+				? ('相连 ' + conn.connected.length + ' 个元件 · ' + conn.trackCount + ' 段走线 · 点线路高亮整条线')
 				: '未读取到板子走线（仅显示同网络相连引脚）';
 			var boxW = 20 + (hasRoutes ? 112 : 0) + ctx.measureText(legend).width + 10;
 			var lgy = 32; // 避让左上角 DOM 坐标读数（top:8px）
@@ -2400,8 +2454,9 @@
 			state.selTrack = tr;
 			state.hoverTrack = null;
 			draw();
+			var info = netHighlightInfo(tr.net);
 			var wv = Math.round(num(tr.w, 0));
-			setStatus('● 已选中走线 · ' + (tr.net || '未命名网络'), 'ok', trackLayerText(tr.lk) + '走线 · 长 ' + Math.round(trackLengthMil(tr)) + ' mil · 线宽 ' + (wv > 0 ? wv + ' mil' : '未返回') + ' · 点空白取消');
+			setStatus('● 已选中整条走线 · ' + (tr.net || '未命名网络'), 'ok', '整条线 ' + info.count + ' 段 · 总长 ' + Math.round(info.len) + ' mil' + (info.vias ? ' · 过孔 ' + info.vias + ' 个' : '') + ' · 点击段 ' + trackLayerText(tr.lk) + ' 宽 ' + (wv > 0 ? wv + ' mil' : '未返回') + ' · 点空白取消');
 		}
 		function hitTest(sx, sy) {
 			var s = state.view.scale;

@@ -893,7 +893,7 @@ test('T27 v1.4.0：国内外主流大模型服务商全覆盖（国内 13 + 国�
 	}
 	// 版本
 	const ext = JSON.parse(fs.readFileSync(new URL('../extension.json', import.meta.url), 'utf8'));
-	assert.equal(ext.version, '1.6.0');
+	assert.equal(ext.version, '1.7.0');
 });
 
 test('T28 v1.5.0：选中元件后按实际走线连接（顶层红 / 底层蓝）并只显示相连引脚', () => {
@@ -936,7 +936,7 @@ test('T28 v1.5.0：选中元件后按实际走线连接（顶层红 / 底层蓝�
 test('T29 v1.6.0：丝印针脚名/网络名压在走线之上，走线可单独点选并高亮', () => {
 	const tpl = fs.readFileSync(path.join(root, 'src/iframe-template.html'), 'utf-8');
 	// 走线悬停 / 点选 / 高亮 / 浮层
-	for (const kw of ['function hitTestRoute', 'function selectRoute', 'function clearTrackSel', 'function drawSelectedTrack', 'function drawTrackTooltip', 'function trackTooltipText', 'function trackLengthMil', '已选中走线', '点空白取消', '点线路可单独选中', 'canvas.style.cursor = (th || hid) ? \'pointer\' : \'grab\'']) {
+	for (const kw of ['function hitTestRoute', 'function selectRoute', 'function clearTrackSel', 'function drawSelectedNet', 'function drawTrackTooltip', 'function trackTooltipText', 'function trackLengthMil', '已选中整条走线', '点空白取消', '点线路高亮整条线', 'canvas.style.cursor = (th || hid) ? \'pointer\' : \'grab\'']) {
 		assert.ok(tpl.includes(kw), `模板应包含 ${kw}`);
 	}
 	// 丝印针脚名延后到最后绘制：先收集、最后 flush；且 draw() 里 flushPinLabels 在 drawRoutes 之后
@@ -957,5 +957,28 @@ test('T29 v1.6.0：丝印针脚名/网络名压在走线之上，走线可单独
 	assert.ok(clickBody.includes('hitTestRoute') && clickBody.includes('if (thit) { selectRoute(thit.tr); return; }'), '点击走线应优先单选走线');
 	// 版本
 	const ext = JSON.parse(fs.readFileSync(new URL('../extension.json', import.meta.url), 'utf8'));
-	assert.equal(ext.version, '1.6.0');
+	assert.equal(ext.version, '1.7.0');
+});
+
+test('T30 v1.7.0：点击走线高亮整条网络，按对应层色更亮更艳（不变白），其余走线变淡', () => {
+	const tpl = fs.readFileSync(path.join(root, 'src/iframe-template.html'), 'utf-8');
+	// 高亮色：对应层的更亮更艳同色系，不使用暖白
+	for (const kw of ['function trackHotColorOf', 'lk === \'top\' ? \'#ff2e55\'', 'lk === \'bottom\' ? \'#22b8ff\'', 'lk === \'bottom\' ? \'#22b8ff\' : \'#c06bff\'']) {
+		assert.ok(tpl.includes(kw), `模板应包含高亮色定义 ${kw}`);
+	}
+	assert.ok(!tpl.includes('#fff6c2'), '高亮不应再画暖白芯');
+	// 整条网络：取同一网络全部线段，跳过普通过程后统一高亮，其余走线降透明
+	for (const kw of ['function netHighlightInfo', 'function drawSelectedNet', 'var selNet = (state.selTrack && conn.netSet[state.selTrack.net]) ? state.selTrack.net : null', 'var selTrs = selNet ? (idx.byNet[selNet] || []) : []', '(selNet && tr.net === selNet)', 'ctx.globalAlpha = selNet ? (isHover ? 0.85 : 0.3) : 1', 'drawSelectedNet(selTrs, s)', '整条线 ', '已选中整条走线', '总长 ', '点线路高亮整条线']) {
+		assert.ok(tpl.includes(kw), `模板应包含 ${kw}`);
+	}
+	// drawSelectedNet 内：外发光 + 同色主线，不得出现白色/暖白填充
+	const fnStart = tpl.indexOf('function drawSelectedNet(');
+	const fnEnd = tpl.indexOf('function drawTrackTooltip(', fnStart);
+	const fnBody = tpl.slice(fnStart, fnEnd);
+	assert.ok(fnBody.includes('shadowColor = col') && fnBody.includes('strokeStyle = col2'), '高亮光晕与主线都使用同色');
+	assert.ok(!/fff|white|#f[0-9a-f]f[0-9a-f]f/i.test(fnBody.replace(/fff6/gi, '')), '高亮主体不应使用白色');
+	assert.ok(fnBody.includes('lw + 7') && fnBody.includes('lw2 + 2.8'), '整条线应加粗并带外发光');
+	// 版本
+	const ext = JSON.parse(fs.readFileSync(new URL('../extension.json', import.meta.url), 'utf8'));
+	assert.equal(ext.version, '1.7.0');
 });
