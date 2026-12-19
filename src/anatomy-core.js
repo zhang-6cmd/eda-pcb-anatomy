@@ -42,6 +42,44 @@
 	var PART_RULES = [
 		// ============ 电源 ============
 		{
+			id: 'load-switch',
+			cat: 'power',
+			label: '负载开关 / 限流配电开关',
+			match: /MT970[0-9]|MT9701|TPS255[0-9]|TPS20[0-9]{2}|TPS229[0-9]{2}|SY628[0-9]|AP21[0-9]{2}|AP22[0-9]{2}|MIC20[0-9]{2}|FPF2[0-9]{3}|PW15[0-9]{2}|PW11[0-9]|NCP38[0-9]{2}|负载开关|限流开关|配电开关|电源分配开关|USB电源开关/i,
+			purpose: '负载开关 / 限流配电开关：由 EN 脚控制后级电源通断，内部集成功率 MOS 与过流、过温保护，常用于 USB 口 5V 供电、外设供电通断与短路限流；后级异常时限制电流保护前级电源。',
+			checks: [
+				'测 VIN 输入电压（USB 口通常 5V）是否到位，再测 EN/ON 使能脚电平：EN 没到有效电平就不会有输出（查使能分压/上拉电阻）。',
+				'测 VOUT 有无输出及带载压降：空载正常、带载跌落或发烫，多为后级过流触发限流或芯片导通内阻变大。',
+				'限流阈值常由 ILIM/ISET 脚外接电阻设定（如 MT9700 常用外部电阻设定限流），核对电阻是否虚焊、阻值是否贴错。',
+				'输出为 0 且输入、使能都正常：先断开后级排查短路，再怀疑芯片本身击穿开路。',
+			],
+			faults: [
+				'后级无输出：EN 未拉高/使能虚焊、芯片过流保护或击穿开路',
+				'上电即掉电/发烫：后级短路、限流阈值电阻异常或芯片损坏',
+				'输出偏低：导通内阻变大或输入供电不足',
+			],
+			note: '常见于 USB 拓展坞每个下行口的 5V 供电开关；具体脚位（VIN/VOUT/EN/ILIM/GND）以器件手册为准。',
+		},
+		{
+			id: 'usb-pd-sink',
+			cat: 'power',
+			label: 'USB PD / 快充协议受电芯片',
+			match: /CH224|CH225|CH226|CH227|CH229|IP2721|IP2722|FUSB302|HUSB238|LDR6328|PW6606|快充.*受电|受电.*协议|受电控制器|诱骗芯片|PD诱骗|快充诱骗/i,
+			purpose: 'USB PD / 快充协议受电（诱骗）芯片：通过 CC 线与 Type-C 快充适配器握手，按配置请求 5V/9V/12V/15V/20V 等电压，把快充充电器变成可用的直流电源；常用于 USB 拓展坞、小家电等提高输入功率。',
+			checks: [
+				'先测 CC1/CC2 引脚到 Type-C 口的连通与对地阻值：协议就靠 CC 线通信，CC 虚焊/短路是最常见原因。',
+				'测 VBUS/VIN 电压：握手不成功通常只有 5V；配置脚（CFG/电阻或电平）决定请求档位，核对配置电阻。',
+				'带载就掉压/重启：请求功率超过适配器能力或后级过流；检查前级限流开关与保护器件是否动作。',
+				'芯片发烫或冒烟：输出过流、击穿，或 VBUS 与地短路。',
+			],
+			faults: [
+				'只能出 5V：CC 脚虚焊/损坏、配置电阻不对或适配器不支持该协议',
+				'反复重启/掉压：请求功率超过适配器能力或后级短路',
+				'发烫：输出过流或芯片击穿',
+			],
+			note: '如 CH224K：Type-C 受电诱骗芯片，支持 PD 等快充协议；配置电阻决定请求电压，内置 LDO，VDD 脚通常外接退耦电容。',
+		},
+		{
 			id: 'ldo',
 			cat: 'power',
 			label: '线性稳压器（LDO）',
@@ -97,6 +135,25 @@
 			],
 		},
 		// ============ 主控/逻辑 ============
+		{
+			id: 'power-monitor',
+			cat: 'compute',
+			label: '电流 / 功率监测芯片（INA2xx）',
+			match: /INA219|INA226|INA228|INA230|INA233|INA236|INA237|INA238|INA239|INA260|INA3221|INA180|INA199|电流.*监测|功率监控|电流监控/i,
+			purpose: '高精度电流 / 功率监测芯片（如 INA226）：测量串联在回路里的分流电阻两端微小压降得到电流，同时测总线电压，经 I2C 输出电流、电压与功率，并可通过 ALERT 脚报警；常用于 USB 各端口电流/功耗监控与过流保护。',
+			checks: [
+				'测 VS 供电（常见 3.3V）与 I2C 上拉：SDA/SCL 空闲应为高电平（3.3V），被拉死为 0V 查上拉或总线占用。',
+				'测 IN+ / IN− 两脚：应跨接在分流电阻两端，断电测两脚间阻值很小（分流电阻常见 0.02Ω/0.1Ω，丝印如 R020 / R100）。',
+				'读数恒为 0：查分流电阻是否虚焊/阻值变大、IN± 是否接反（双向模式下电流符号会反）；读数满偏或跳变：查 A0/A1 地址脚配置是否与其他芯片冲突。',
+				'与万用表串联电流对比：若明显偏差，核对采样电阻阻值与增益配置（INA226 满量程由 Rshunt 决定）。',
+			],
+			faults: [
+				'通过 I2C 读不到：上拉缺失、地址脚配置冲突或供电缺失',
+				'电流读数为 0 / 跳动：分流电阻虚焊、IN± 接触不良',
+				'频繁告警：限流阈值寄存器配置或后级确实过流',
+			],
+			note: 'INA226 常见 MSOP-10 / VSSOP-10 封装，支持 0~36V 共模电压、I2C 接口；分流电阻一般用毫欧级采样电阻，点检时可直接测其两端压降换算电流（I = U / R）。',
+		},
 		{
 			id: 'mcu',
 			cat: 'compute',
@@ -185,6 +242,45 @@
 			faults: ['无读数/通信失败：上拉电阻缺失、地址不对或传感器虚焊', '读数漂移：供电噪声或参考端不稳'],
 		},
 		// ============ 通信 ============
+		{
+			id: 'usb-hub',
+			cat: 'interface',
+			label: 'USB Hub 集线器控制器',
+			match: /FE2\.1|FE1\.1|SL2\.1|GL85[0-9]{2}|GL3510|GL3520|GL3523|VL812|VL813|VL815|VL817|CH334|CH335|CH336|CH338|RTS5411|RTS5400|TUSB40[0-9]{2}|TUSB80[0-9]{2}|USB251[0-9]|USB2422|CY7C656|集线器控制器|USB集线器|USB HUB|HUB控制器|7端口集线器|4端口集线器/i,
+			purpose: 'USB Hub 集线器控制器：把一个上行 USB 口扩展成多个下行 USB 口（如 FE2.1 为 USB 2.0 集线器控制器），负责设备枚举、端口电源管理和数据中继；需要外部晶振提供时钟，并控制各下行口的 VBUS 供电开关。',
+			checks: [
+				'先测供电：3.3V 与内核电压（1.8V / 1.2V，部分型号由内部稳压器外接电容输出）是否齐全，逐脚核对电源脚并查就近去耦电容。',
+				'测 XTAL1/XTAL2（或 XIN/XOUT）是否起振：晶振或负载电容虚焊会导致电脑完全不识别 Hub。',
+				'测 RESET 复位脚是否已释放（正常工作为高电平）；测上行 D+/D− 到 Type-C/上行口的通断与串联电阻、ESD 器件是否击穿。',
+				'某个下行口无 5V：查该口 PWRON/EN 控制脚与外接限流负载开关；所有口都不识别先查上行线与 3.3V 供电。',
+				'识别为未知设备或频繁掉线：查 3.3V 纹波、晶振频偏与 D+/D− 走线。',
+			],
+			faults: [
+				'电脑完全不识别：供电缺失、晶振不起振、复位被拉低或上行 D+/D− 虚焊',
+				'部分端口不工作：对应的端口限流开关损坏或下游供电不足',
+				'反复掉线 / 发烫：供电不足、ESD 器件击穿或芯片内部损坏',
+			],
+			note: 'FE2.1 是常见的 USB 2.0 集线器控制器，大量用于 USB 拓展坞；具体引脚定义以数据手册为准。',
+		},
+		{
+			id: 'card-reader',
+			cat: 'interface',
+			label: '读卡器控制芯片（SD/TF）',
+			match: /GL82[36]|GL817|GL322[0-9]|GL323[0-9]|GL827|GL835|AU698[0-9]|AU643[0-9]|SM331|SM327|读卡器控制|读卡器芯片|存储卡控制|USB读卡/i,
+			purpose: 'USB 读卡器控制芯片（如 GL823K）：把 MicroSD / TF 卡的 SD 总线协议转换为 USB，实现电脑直接读写存储卡；通常配套 24MHz 晶振、3.3V 供电与卡座。',
+			checks: [
+				'测 3.3V 供电与内核/稳压引脚外接电容是否正常；查晶振是否起振。',
+				'插卡后电脑无盘符：先目检 TF 卡座引脚是否虚焊/变形（卡座最常见），再查卡检测 CD/DAT3 脚电平与卡座到芯片的 CLK/CMD/DAT0~3 通断。',
+				'能识别卡但读写报错：查 3.3V 供电纹波、卡座接触，换卡测试排除存储卡本身。',
+				'芯片发烫：卡座引脚短路或 3.3V 对地短路。',
+			],
+			faults: [
+				'不识别卡：卡座虚焊、卡检测脚异常或芯片供电/晶振问题',
+				'提示 I/O 错误：数据线虚焊或卡座弹片氧化',
+				'整板不识别设备：USB 差分线虚焊或 ESD 器件击穿',
+			],
+			note: 'GL823K 为 USB 2.0 SD/TF 读卡器控制芯片，常见 SSOP-16 封装；引脚定义以数据手册为准。',
+		},
 		{
 			id: 'usb-uart',
 			cat: 'interface',
@@ -480,10 +576,24 @@
 		},
 		// ============ 连接器/结构 ============
 		{
+			id: 'structure',
+			cat: 'connector',
+			label: '结构件（螺丝/定位/固定）',
+			match: /^(SCREW|STANDOFF|BOLT|NUT|HOLE|MOUNT|SPACER)\d/i,
+			purpose: '结构 / 安装件：用于安装固定、支撑或定位（如 M2 螺丝、铜柱、定位孔），不参与电路工作。',
+			checks: [
+				'确认金属螺丝/铜柱与 PCB 走线、焊盘、过孔无短路风险（周围应留安全间距）。',
+				'拆装后检查螺丝是否松动、滑牙；扭力过大会压裂元件或使焊盘剥离。',
+			],
+			faults: ['金属螺丝/铜柱压伤走线或元件造成短路', '螺丝松动导致接触不良或机械应力'],
+		},
+		{
 			id: 'connector',
 			cat: 'connector',
 			label: '连接器/接插件',
-			match: /^((J|P|CN|CON|H|JP|USB|HDMI|TF|SD|RJ|DC|XT|PH|XH|ZH|GH|SH|SM|ZH|WJ|KF|DB)\d)|HEADER|CONN|SOCKET|连接器|排针|排母|插座|端子|USB|TYPE-?C|HDMI|RJ45|TF卡|SD卡/i,
+			// 注意：不能再放裸词 USB —— U2/FE2.1 的立创属性里有「USB 2.0 集线器控制器」，曾把核心 Hub 芯片误判成连接器；
+			// 连接器只认位号前缀、明确的接口形态词与立创“连接器类型/卡类型”字段
+			match: /^((J|P|CN|CON|H|JP|USB|HDMI|TF|SD|RJ|DC|XT|PH|XH|ZH|GH|SH|SM|WJ|KF|DB|CARD)\d)|HEADER|CONN|SOCKET|TYPE-?C|MICRO-?SD|TF卡|SD卡|卡座|卡槽|连接器类型|排针|排母|插座|端子|母座|连接器/i,
 			purpose: '连接器/接插件：对外供电、通信或烧录的物理接口；常见故障是插拔受力导致的虚焊、引脚弯曲、相邻脚短路。',
 			checks: [
 				'先目检焊点：供电与地脚最容易虚焊/裂焊，补焊后复测。',
@@ -509,7 +619,8 @@
 			id: 'buzzer',
 			cat: 'indicator',
 			label: '蜂鸣器/扬声器',
-			match: /BUZZER|BEEP|蜂鸣|SPEAKER|SPK|LS\d|扬声器|喇叭/i,
+			// 位号锚定：老规则 /LS\d/ 会命中封装里的 LS5.0/LS6.0（引脚跨距），把 INA226/GL823K 等芯片误判成蜂鸣器
+			match: /BUZZER|BEEP|蜂鸣|SPEAKER|扬声器|喇叭|^(LS|SPK|BZ|BUZZ)\d/i,
 			purpose: '发声器件：有源蜂鸣器给电即响，无源蜂鸣器需 2~4kHz 方波驱动；二者不可直接互换。',
 			checks: [
 				'断电测阻抗：压电式几 kΩ 以上，电磁式几十 Ω；开路即坏。',
@@ -647,16 +758,40 @@
 		return m ? m[1].toUpperCase() : '';
 	}
 
+	// 只取立创元件库里对“识别器件功能”有用的几个结构化字段：
+	// - 不拼 Footprint / 3D 模型等无关文本：封装里的 LS5.0 / LS6.0（引脚跨距）曾被误当成蜂鸣器位号 LSx
+	// - 不拼 Description 长文：像 CH224 的“内置高压 LDO”会把受电诱骗芯片误判成 LDO
+	// Description 只在界面展示，不参与规则匹配
+	var BRIEF_PROP_KEYS = /^(LCSC Part Name|LCSC Part|Connector Type|Card Type|Type)$/i;
 	function propsText(props) {
 		if (!props) return '';
 		if (typeof props === 'string') return props;
 		var parts = [];
 		for (var k in props) {
-			if (Object.prototype.hasOwnProperty.call(props, k) && props[k] !== undefined && props[k] !== null) {
-				parts.push(k + ':' + props[k]);
-			}
+			if (!Object.prototype.hasOwnProperty.call(props, k)) continue;
+			if (props[k] === undefined || props[k] === null) continue;
+			if (!BRIEF_PROP_KEYS.test(String(k).trim())) continue;
+			var v = String(props[k]).trim();
+			if (!v || v === '-' || v === '—') continue;
+			// 同一段文本里重复的关键字段（Type 泛词如“受电控制器”等）保留，供具体规则命中
+			parts.push(v);
 		}
 		return parts.join(' ');
+	}
+
+	// 取立创元件库属性里的单个字段（用于界面展示：立创名称 / 立创描述）
+	function propField(props, key) {
+		if (!props || typeof props !== 'object') return '';
+		var want = String(key).toLowerCase();
+		for (var k in props) {
+			if (Object.prototype.hasOwnProperty.call(props, k) && String(k).trim().toLowerCase() === want) {
+				var v = props[k];
+				if (v === undefined || v === null) return '';
+				var s = String(v).trim();
+				return (s === '-' || s === '—') ? '' : s;
+			}
+		}
+		return '';
 	}
 
 	function haystackOf(c) {
@@ -666,12 +801,88 @@
 	}
 
 	// 电源 IC 类规则不允许被纯无源/分立位号（R/C/L/D/F/Q/J/TP…）命中，避免元器件属性文本里带关键词造成误分类
-	var POWER_IC_RULE_IDS = { ldo: 1, 'dcdc-buck': 1, charge: 1 };
-	var NON_IC_PREFIX = /^(R|RN|RP|C|CE|L|FB|D|LED|ZD|TVS|F|FU|PPTC|TP|J|CN|P|H|SW|KEY|Q|Y|X|BZ|LS|SPK|ANT|MH|FID|BT|MIC|FAN|MOTOR)$/;
+	var POWER_IC_RULE_IDS = { 'load-switch': 1, 'usb-pd-sink': 1, ldo: 1, 'dcdc-buck': 1, charge: 1 };
+	var NON_IC_PREFIX = /^(R|RN|RP|C|CE|L|FB|D|LED|ZD|TVS|F|FU|PPTC|TP|J|CN|P|H|SW|KEY|Q|Y|X|BZ|LS|SPK|ANT|MH|FID|BT|MIC|FAN|MOTOR|USB|CARD|SCREW|CONN?|JP)$/;
 	// 保护器件型号（ESD/TVS 阵列等）：即使位号是 U，也不能被 LDO/DC-DC/充电管理规则当成电源 IC
 	var PROTECT_DEVICE_RE = /USBLC|SRV05|NUP\d|SP05|TPD\d|PESD|ESD\d|SMBJ|SMAJ|SMCJ|P6KE|TVS|BZX|MM3Z|MMSZ/i;
 
+	// ------------------------------------------------------------------
+	// 用户自定义元件资料（立创库里没有 / 规则判不准时，用面板里的「添加窗口」补充）
+	// 按 型号(manufacturerId) → 名称/值 → 立创编号 → '#位号' 顺序命中；同一型号全工程通用
+	// 结构: { [KEY]: { cat, label, purpose, checks:[], faults:[], note } }
+	// ------------------------------------------------------------------
+	var customParts = {};
+	function upperKey(v) { return String(v === undefined || v === null ? '' : v).trim().toUpperCase(); }
+	function customKeysOf(comp) {
+		comp = comp || {};
+		var keys = [];
+		var cands = [comp.manufacturerId, comp.name, comp.value, comp.supplierId];
+		for (var i = 0; i < cands.length; i++) {
+			var k = upperKey(cands[i]);
+			if (k && !/^=\s*\{/.test(k) && keys.indexOf(k) < 0) keys.push(k);
+		}
+		var d = upperKey(comp.designator);
+		if (d) keys.push('#' + d);
+		return keys;
+	}
+	function customKeyOf(comp) {
+		var keys = customKeysOf(comp);
+		return keys.length ? keys[0] : '';
+	}
+	function findCustomPart(comp) {
+		var keys = customKeysOf(comp);
+		for (var i = 0; i < keys.length; i++) {
+			if (Object.prototype.hasOwnProperty.call(customParts, keys[i])) return { key: keys[i], entry: customParts[keys[i]] };
+		}
+		return null;
+	}
+	function setCustomParts(map) {
+		customParts = {};
+		if (map && typeof map === 'object') {
+			for (var k in map) {
+				if (!Object.prototype.hasOwnProperty.call(map, k)) continue;
+				var e = map[k];
+				if (!e || typeof e !== 'object') continue;
+				var key = upperKey(k);
+				if (!key) continue;
+				var toList = function (v) {
+					if (Array.isArray(v)) return v.map(function (x) { return String(x).trim(); }).filter(Boolean).slice(0, 30);
+					if (typeof v === 'string') {
+						return v.split(/\r?\n/).map(function (x) { return x.replace(/^\s*[-*\d.、]+\s*/, '').trim(); }).filter(Boolean).slice(0, 30);
+					}
+					return [];
+				};
+				customParts[key] = {
+					cat: CAT_MAP[e.cat] ? String(e.cat) : 'other',
+					label: String(e.label || '自定义元件').slice(0, 40),
+					purpose: String(e.purpose || '').slice(0, 2000),
+					checks: toList(e.checks),
+					faults: toList(e.faults),
+					note: String(e.note || '').slice(0, 400),
+				};
+			}
+		}
+		return customParts;
+	}
+	function getCustomParts() { return customParts; }
+
 	function findRule(comp) {
+		comp = comp || {};
+		// 0) 用户自定义资料优先
+		var cp = findCustomPart(comp);
+		if (cp) {
+			var ce = cp.entry;
+			return {
+				id: 'custom',
+				custom: true,
+				cat: ce.cat,
+				label: ce.label || '自定义元件',
+				purpose: ce.purpose || '（自定义资料未填写作用说明）',
+				checks: ce.checks.length ? ce.checks : ['（尚未填写判断要点：点「补充 / 修正资料」可补上怎么测、怎么判断好坏）'],
+				faults: ce.faults.length ? ce.faults : ['（尚未填写常见故障）'],
+				note: ce.note || '',
+			};
+		}
 		var hay = haystackOf(comp);
 		var i;
 		var pref0 = prefixOf(comp.designator);
@@ -708,6 +919,7 @@
 			color: cat.color,
 			ruleId: rule.id,
 			partType: rule.label,
+			custom: !!rule.custom,
 		};
 	}
 
@@ -756,6 +968,11 @@
 		if (rule.note) notes.push(rule.note);
 		var layer = String(comp.layer === undefined ? '' : comp.layer);
 		if (comp.layer === 2 || /back|bottom/i.test(layer)) notes.push('该元件位于板子背面，测量时注意翻面与镜像丝印。');
+		// 立创元件库信息：立创名称 / 描述用于界面展示（部分原理图只保留了立创编号或固定属性模板，没有直接给出能理解功能的型号说明）
+		var lcscName = propField(comp.props, 'LCSC Part Name');
+		var lcscDesc = propField(comp.props, 'Description');
+		var sup = String(comp.supplierId || '').trim();
+		var lcscUrl = /^C\d+$/i.test(sup) ? ('https://www.lcsc.com/product-detail/' + sup.toUpperCase() + '.html') : '';
 
 		return {
 			id: comp.id || '',
@@ -766,6 +983,10 @@
 			manufacturer: comp.manufacturer || '',
 			manufacturerId: comp.manufacturerId || '',
 			supplierId: comp.supplierId || '',
+			lcscName: lcscName,
+			lcscDescription: lcscDesc,
+			lcscUrl: lcscUrl,
+			custom: !!rule.custom,
 			layer: comp.layer,
 			layerText: (comp.layer === 2 || /back|bottom/i.test(layer)) ? '底层' : '顶层',
 			x: typeof comp.x === 'number' ? comp.x : null,
@@ -1532,6 +1753,10 @@
 		LAYERED_TIPS: LAYERED_TIPS,
 		classifyComponent: classifyComponent,
 		buildDiagnosis: buildDiagnosis,
+		setCustomParts: setCustomParts,
+		getCustomParts: getCustomParts,
+		customKeyOf: customKeyOf,
+		customKeysOf: customKeysOf,
 		analyzeBoard: analyzeBoard,
 		formatSummary: formatSummary,
 		prefixOf: prefixOf,

@@ -163,8 +163,28 @@
 		.badge.cat { color: #04121c; font-weight: 700; }
 		.kv { display: grid; grid-template-columns: 74px minmax(0, 1fr); gap: 3px 8px; color: var(--dim); margin-top: 8px; font-size: 11px; }
 		.kv b { color: var(--text); font-weight: 400; word-break: break-all; }
-		.d-actions { display: flex; gap: 6px; margin-top: 10px; }
-		.d-actions .btn { flex: 1 1 0; text-align: center; }
+		.d-actions { display: flex; gap: 6px; margin-top: 10px; flex-wrap: wrap; }
+		.d-actions .btn { flex: 1 1 auto; text-align: center; }
+		/* 立创元件库信息 + 自定义资料徽标 / 弹窗 */
+		.badge.custom { background: rgba(250, 204, 21, 0.16); border-color: #facc15; color: #facc15; }
+		.lcsc-box { margin-top: 8px; border: 1px solid rgba(56, 242, 255, 0.16); border-radius: 6px; padding: 8px 10px; background: rgba(56, 242, 255, 0.04); font-size: 11px; }
+		.lcsc-box .t { color: var(--accent); letter-spacing: 1px; margin-bottom: 4px; }
+		.lcsc-box .nm { color: var(--text); font-weight: 700; word-break: break-word; }
+		.lcsc-box .ds { color: var(--dim); margin-top: 3px; line-height: 1.6; word-break: break-word; }
+		.modal-mask { position: fixed; inset: 0; z-index: 200; background: rgba(2, 6, 14, 0.72); display: none; align-items: center; justify-content: center; padding: 18px; }
+		.modal-mask.show { display: flex; }
+		.modal { width: min(560px, 96vw); max-height: 92vh; overflow: auto; border: 1px solid var(--line2); border-radius: 8px; background: #071426; box-shadow: 0 18px 48px rgba(0, 0, 0, 0.7); padding: 14px 16px; }
+		.modal h3 { margin: 0 0 4px; font-size: 14px; color: var(--accent); letter-spacing: 1px; }
+		.modal .sub { color: var(--dim); font-size: 11px; margin-bottom: 10px; line-height: 1.6; word-break: break-word; }
+		.modal label { display: block; color: var(--dim); font-size: 11px; margin: 9px 0 4px; }
+		.modal input, .modal select, .modal textarea { width: 100%; background: rgba(3, 10, 20, 0.85); color: var(--text); border: 1px solid var(--line); border-radius: 4px; padding: 6px 8px; font: inherit; outline: none; }
+		.modal input:focus, .modal select:focus, .modal textarea:focus { border-color: var(--accent); }
+		.modal textarea { resize: vertical; min-height: 64px; }
+		.modal-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+		.modal-actions { display: flex; gap: 8px; margin-top: 14px; align-items: center; flex-wrap: wrap; }
+		.modal-actions .btn { flex: 1 1 0; text-align: center; }
+		.modal-actions .btn.danger { border-color: rgba(251, 113, 133, 0.6); color: #ffc2cb; background: rgba(251, 113, 133, 0.12); }
+		.modal-tip { color: var(--dim); font-size: 10px; margin-top: 8px; line-height: 1.6; }
 		.sec { margin-top: 14px; }
 		.sec-title { color: var(--accent); font-size: 11px; letter-spacing: 2px; margin-bottom: 6px; display: flex; align-items: center; gap: 6px; }
 		.sec-title::before { content: ""; width: 3px; height: 11px; background: var(--accent); border-radius: 1px; box-shadow: 0 0 8px var(--accent); }
@@ -328,6 +348,31 @@
 			<span class="grow" id="statusSub">等待读取当前 PCB…</span>
 			<span>判断要点为通用工程经验 · 以器件手册与实测为准</span>
 		</footer>
+		<!-- 自定义元件资料：立创库里查不到或规则判不准时手动补充（按型号保存，本机持久化） -->
+		<div class="modal-mask" id="partModalMask">
+			<div class="modal" id="partModal">
+				<h3>补充 / 修正元件资料</h3>
+				<div class="sub" id="partModalSub"></div>
+				<div class="modal-row">
+					<div><label>归类</label><select id="pmCat"></select></div>
+					<div><label>类别名称</label><input id="pmLabel" type="text" placeholder="例如：USB Hub 集线器控制器" /></div>
+				</div>
+				<label>它的作用</label>
+				<textarea id="pmPurpose" placeholder="这个元件在电路里干什么…"></textarea>
+				<label>辅助判断 · 怎么测（每行一条）</label>
+				<textarea id="pmChecks" placeholder="例如：先测 VCC 3.3V 是否正常&#10;再测晶振两端是否起振"></textarea>
+				<label>常见故障（每行一条）</label>
+				<textarea id="pmFaults" placeholder="例如：不起振导致电脑不识别"></textarea>
+				<label>备注（可选）</label>
+				<input id="pmNote" type="text" placeholder="例如：数据手册要点、实测参考值" />
+				<div class="modal-actions">
+					<button class="btn" data-pm="save">保存并应用到同型号</button>
+					<button class="btn danger" data-pm="delete">删除此型号自定义资料</button>
+					<button class="btn" data-pm="cancel">取消</button>
+				</div>
+				<div class="modal-tip">保存后对所有同型号（或同立创编号）元件生效；本机保存（浏览器本地缓存 + EDA 扩展配置），重开面板不丢。自定义资料优先于内置规则，删除后恢复内置规则。</div>
+			</div>
+		</div>
 	</div>
 
 	<script>
@@ -384,6 +429,9 @@
 			// analyzeBoard 结果缓存（同一份 comps 只算一次，列表/统计/画布共用）
 			stats: null,
 			statsFor: null,
+			// 自定义元件资料（按型号，本机保存）
+			customParts: {},
+			editCompId: '',
 		};
 
 		// ---------------- 小工具 ----------------
@@ -628,6 +676,58 @@
 				try { eda.sys_Storage.setExtensionUserConfig(CFG_KEY, state.store); } catch (e) {}
 			}, 500);
 		}
+
+		// ---------------- 自定义元件资料（按型号补充：立创库里查不到 / 规则判不准时用） ----------------
+		// 优先用元件自带的立创元件库属性（LCSC Part Name / Description / 立创编号）做识别与展示；
+		// 没有立创库资料、或内置规则判错的，通过「补充 / 修正资料」窗口手动录入，按型号保存并双写本机存储。
+		var LS_KEY_CUSTOM = 'pcb_anatomy_custom_parts_v1';
+		var CFG_KEY_CUSTOM = 'pcb_anatomy_custom_parts_v1';
+		function parseCustom(o) {
+			if (!o) return {};
+			if (typeof o === 'string') { try { o = JSON.parse(o); } catch (e) { return {}; } }
+			if (o && typeof o === 'object' && o.parts && typeof o.parts === 'object') return o.parts;
+			return (o && typeof o === 'object' && !Array.isArray(o)) ? o : {};
+		}
+		async function loadCustomParts() {
+			var local = {}, remote = {};
+			try { local = parseCustom(window.localStorage.getItem(LS_KEY_CUSTOM)); } catch (e) {}
+			if (state.edaOk) {
+				try { remote = parseCustom(await eda.sys_Storage.getExtensionUserConfig(CFG_KEY_CUSTOM)); } catch (e) {}
+			}
+			var merged = {}, k;
+			for (k in remote) if (Object.prototype.hasOwnProperty.call(remote, k)) merged[k] = remote[k];
+			for (k in local) if (Object.prototype.hasOwnProperty.call(local, k)) merged[k] = local[k];
+			state.customParts = merged;
+			core.setCustomParts(merged);
+		}
+		function saveCustomParts() {
+			try { window.localStorage.setItem(LS_KEY_CUSTOM, JSON.stringify(state.customParts)); } catch (e) {}
+			if (state.edaOk) {
+				try { eda.sys_Storage.setExtensionUserConfig(CFG_KEY_CUSTOM, state.customParts); } catch (e) {}
+			}
+			core.setCustomParts(state.customParts);
+		}
+		function findCustomEntry(c) {
+			var keys = core.customKeysOf(c);
+			for (var i = 0; i < keys.length; i++) {
+				if (Object.prototype.hasOwnProperty.call(state.customParts, keys[i])) return state.customParts[keys[i]];
+			}
+			return null;
+		}
+		// 自定义资料变更后：重新分类/生成诊断并刷新列表、板图、详情、电源树
+		function reapplyCustom() {
+			core.setCustomParts(state.customParts);
+			state.comps = state.comps.map(prepare);
+			state.byId = {}; state.byDesignator = {};
+			for (var i = 0; i < state.comps.length; i++) {
+				state.byId[state.comps[i].id] = state.comps[i];
+				if (state.comps[i].designator) state.byDesignator[state.comps[i].designator] = state.comps[i];
+			}
+			state.statsFor = null;
+			renderStats(); renderLegend(); renderList(); renderDetail(); draw();
+			if (state.tab === 'power') renderPowerTree();
+		}
+
 		// 整板导出用的进度快照：{ 位号: {steps, note} }
 		function progressSnapshot() {
 			var b = boardRec(false);
@@ -744,6 +844,7 @@
 			var boardChanged = newKey !== state.boardKey;
 			state.boardKey = newKey;
 			if (!state.store || boardChanged) await loadStore();
+			await loadCustomParts();
 			adoptLegacyBoard();
 			state.comps = (rawList || []).map(prepare);
 			state.byId = {}; state.byDesignator = {};
@@ -889,6 +990,7 @@
 			if (d.manufacturer) kv += '<span>厂商</span><b>' + esc(d.manufacturer) + '</b>';
 			if (d.manufacturerId) kv += '<span>型号</span><b>' + esc(d.manufacturerId) + '</b>';
 			if (d.supplierId) kv += '<span>立创编号</span><b>' + esc(d.supplierId) + '</b>';
+			if (d.lcscName) kv += '<span>立创名称</span><b>' + esc(d.lcscName) + '</b>';
 			if (d.x !== null && d.y !== null) kv += '<span>坐标</span><b>X ' + d.x.toFixed(1) + ' , Y ' + d.y.toFixed(1) + ' (mil)</b>';
 			kv += '<span>所在层</span><b>' + esc(d.layerText) + '</b>';
 
@@ -935,6 +1037,16 @@
 			var tips = '';
 			for (var t = 0; t < d.tips.length; t++) tips += '<div>· ' + esc(d.tips[t]) + '</div>';
 
+			// 立创元件库信息（元件自带的立创属性：名称 / 描述 / 编号）
+			var lcscHtml = '';
+			if (d.lcscName || d.lcscDescription || d.lcscUrl) {
+				lcscHtml = '<div class="lcsc-box"><div class="t">立创元件库信息' + (d.supplierId ? ' · ' + esc(d.supplierId) : '') + '</div>' +
+					(d.lcscName ? '<div class="nm">' + esc(d.lcscName) + '</div>' : '') +
+					(d.lcscDescription ? '<div class="ds">' + esc(d.lcscDescription) + '</div>' : '') +
+					(d.lcscUrl ? '<div style="margin-top:6px"><button class="mini" data-action="openLcsc" title="' + esc(d.lcscUrl) + '">复制立创商城链接</button></div>' : '') +
+				'</div>';
+			}
+
 			el.innerHTML =
 				netHtml +
 				'<div class="d-head">' +
@@ -943,6 +1055,7 @@
 					'<div class="d-badges">' +
 						'<span class="badge cat" style="background:' + d.color + ';border-color:' + d.color + '">' + esc(d.catLabel) + '</span>' +
 						'<span class="badge">' + esc(d.partType) + '</span>' +
+						(d.custom ? '<span class="badge custom" title="来自「补充 / 修正资料」窗口保存的自定义资料">★ 自定义资料</span>' : '') +
 						(isFlagged(c) ? '<span class="badge" style="background:#3a2a10;border-color:#ffb020;color:#ffcf7a">⚠ 已测异常</span>' : '') +
 					'</div>' +
 					'<div class="kv">' + kv + '</div>' +
@@ -950,9 +1063,10 @@
 						'<button class="btn" data-action="locate"' + (state.edaOk ? (state.previewMode ? ' title="切到 PCB 编辑页并选中、缩放到该元件"' : '') : ' disabled title="离线预览不可定位"') + '>在 PCB 中定位</button>' +
 						'<button class="btn flagbtn' + (isFlagged(c) ? ' on' : '') + '" data-action="flag" title="' + esc(isFlagged(c) ? '取消「已测异常」标记' : '标记为「已测异常」（测了确认有问题），导出报告时置顶列出') + '">' + (isFlagged(c) ? '⚠ 已标异常' : '⚠ 标异常') + '</button>' +
 						'<button class="btn" data-action="copy">复制判断要点</button>' +
+						'<button class="btn" data-action="editPart" title="立创库里没有或规则判得不准时，手动补充这个型号的分类、作用和测量要点（按型号保存）">' + (d.custom ? '✎ 编辑自定义资料' : '＋ 补充 / 修正资料') + '</button>' +
 					'</div>' +
 				'</div>' +
-				'<div class="sec"><div class="sec-title">它的作用</div><p>' + esc(d.purpose) + '</p>' + notes + '</div>' +
+				'<div class="sec"><div class="sec-title">它的作用</div><p>' + esc(d.purpose) + '</p>' + notes + lcscHtml + '</div>' +
 				'<div class="sec"><div class="sec-title">辅助判断 · 怎么测' +
 					'<span class="sec-tools"><span style="color:#7f9db9;font-size:10px">已测 ' + doneCount + '/' + d.checks.length + '</span>' +
 					'<button class="mini' + (state.stepMarkers ? ' on' : '') + '" data-action="toggleMarkers" title="' + esc(state.edaOk ? '把步骤编号标注到 EDA 画布（只读叠加，不改板）；切换元件自动清除' : '离线预览：在中间板图上显示步骤编号，在嘉立创EDA中会标注到真实画布') + '">' + (state.stepMarkers ? '● 画布标注已开' : '画布标注') + '</button></span></div>' +
@@ -963,7 +1077,7 @@
 				'<div class="sec"><div class="sec-title">常见故障</div><ul class="faults">' + faults + '</ul></div>' +
 				'<div class="sec"><div class="sec-title">引脚与网络</div>' + pinsHtml + '</div>' +
 				'<div class="tips">' + tips + '</div>' +
-				'<div class="disclaimer">※ 以上为内置规则库给出的通用工程经验（按位号前缀 + 型号关键词匹配），用于辅助定位与排查；具体参数与极限值以器件手册和实测为准。</div>';
+				'<div class="disclaimer">※ 以上为内置规则库 + 立创元件库属性的通用工程经验（按位号前缀 + 型号关键词匹配）；立创库查不到或判不准的型号，可点「＋ 补充 / 修正资料」按型号添加，自定义资料优先生效。具体参数与极限值以器件手册和实测为准。</div>';
 			if (state.activeNet) fillNetLength();
 		}
 
@@ -1734,6 +1848,8 @@
 			if (act === 'closeNet') { closeNet(); return; }
 			if (act === 'toggleMarkers') { toggleStepMarkers(); return; }
 			if (!c) return;
+			if (act === 'editPart') { openPartModal(c); return; }
+			if (act === 'openLcsc') { copyLcscUrl(c); return; }
 			if (act === 'locate') locate(c);
 			if (act === 'flag') {
 				var nowOn = toggleFlag(c);
@@ -1791,6 +1907,106 @@
 				document.body.appendChild(ta); ta.select(); document.execCommand('copy'); document.body.removeChild(ta);
 			} catch (e) {}
 		}
+		function copyLcscUrl(c) {
+			if (!c || !c.diag || !c.diag.lcscUrl) return;
+			var url = c.diag.lcscUrl;
+			var done = function () { setStatus('● 已复制立创商城链接', 'ok', c.designator + ' ' + (c.diag.supplierId || '') + ' · 粘贴到浏览器打开'); };
+			if (navigator.clipboard && navigator.clipboard.writeText) {
+				navigator.clipboard.writeText(url).then(done, function () { fallbackCopy(url); done(); });
+			} else { fallbackCopy(url); done(); }
+		}
+		// 自定义元件资料弹窗
+		function openPartModal(c) {
+			if (!c) return;
+			state.editCompId = c.id;
+			var d = c.diag;
+			$('partModalSub').textContent = (c.designator || '—') + ' · ' + (c.name || '（无型号）') + (d.supplierId ? ' · 立创编号 ' + d.supplierId : '') +
+				' — 立创库里查不到或规则判得不准时，在这里手动补充；保存后按型号对所有同型号元件生效。';
+			var sel = $('pmCat');
+			sel.innerHTML = '';
+			for (var i = 0; i < core.CATEGORIES.length; i++) {
+				var cat = core.CATEGORIES[i];
+				var op = document.createElement('option');
+				op.value = cat.id;
+				op.textContent = cat.label;
+				if (cat.id === d.catId) op.selected = true;
+				sel.appendChild(op);
+			}
+			var entry = findCustomEntry(c);
+			$('pmLabel').value = entry ? (entry.label || '') : (d.partType || '');
+			$('pmPurpose').value = entry ? (entry.purpose || '') : (d.purpose || '');
+			$('pmChecks').value = (entry ? (entry.checks || []) : (d.checks || [])).join('\n');
+			$('pmFaults').value = (entry ? (entry.faults || []) : (d.faults || [])).join('\n');
+			$('pmNote').value = entry ? (entry.note || '') : '';
+			$('partModalMask').classList.add('show');
+		}
+		function closePartModal() {
+			$('partModalMask').classList.remove('show');
+			state.editCompId = '';
+		}
+		function modalLines(id) {
+			var raw = String($(id).value || '').split(/\r?\n/);
+			var out = [];
+			for (var i = 0; i < raw.length; i++) {
+				var s = raw[i].replace(/^\s*[-*\u2022\d.、)）]+\s*/, '').trim();
+				if (s) out.push(s);
+			}
+			return out;
+		}
+		function savePartModal() {
+			var c = state.byId[state.editCompId] || (state.selectedId ? state.byId[state.selectedId] : null);
+			if (!c) { closePartModal(); return; }
+			var key = core.customKeyOf(c);
+			if (!key) { setStatus('… 该元件没有型号/位号，无法保存自定义资料', 'warn', ''); return; }
+			var entry = {
+				cat: $('pmCat').value || 'other',
+				label: String($('pmLabel').value || '').trim() || '自定义元件',
+				purpose: String($('pmPurpose').value || '').trim(),
+				checks: modalLines('pmChecks'),
+				faults: modalLines('pmFaults'),
+				note: String($('pmNote').value || '').trim(),
+			};
+			if (!entry.purpose && !entry.checks.length) {
+				setStatus('… 请至少填写「它的作用」或「辅助判断」中的一项', 'warn', '保存后按型号对所有同型号元件生效');
+				return;
+			}
+			state.customParts[key] = entry;
+			closePartModal();
+			saveCustomParts();
+			reapplyCustom();
+			setStatus('● 已保存自定义资料 · ' + key, 'ok', '已按型号应用到所有同型号元件（本机保存，重开面板不丢）');
+		}
+		function deletePartModal() {
+			var c = state.byId[state.editCompId] || (state.selectedId ? state.byId[state.selectedId] : null);
+			if (!c) { closePartModal(); return; }
+			var keys = core.customKeysOf(c);
+			var removed = 0;
+			for (var i = 0; i < keys.length; i++) {
+				if (Object.prototype.hasOwnProperty.call(state.customParts, keys[i])) { delete state.customParts[keys[i]]; removed++; }
+			}
+			closePartModal();
+			if (!removed) { setStatus('… 这个型号当前没有自定义资料，保持内置规则', 'warn', ''); return; }
+			saveCustomParts();
+			reapplyCustom();
+			setStatus('● 已删除自定义资料，恢复内置规则', 'ok', c.designator + ' · ' + (c.name || ''));
+		}
+		(function bindPartModal() {
+			var mask = $('partModalMask');
+			if (!mask) return;
+			mask.addEventListener('click', function (e) { if (e.target === mask) closePartModal(); });
+			$('partModal').addEventListener('click', function (e) {
+				var t = e.target && e.target.closest ? e.target.closest('[data-pm]') : null;
+				if (!t) return;
+				var act = t.getAttribute('data-pm');
+				if (act === 'save') savePartModal();
+				else if (act === 'delete') deletePartModal();
+				else if (act === 'cancel') closePartModal();
+			});
+			$('partModal').addEventListener('keydown', function (e) {
+				if (e.key === 'Escape') closePartModal();
+				if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) savePartModal();
+			});
+		})();
 		$('btnFit').addEventListener('click', function () { fitView(); draw(); });
 		$('btnIso').addEventListener('click', function () {
 			state.iso = !state.iso;

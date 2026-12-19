@@ -561,3 +561,87 @@ test('T21 v1.1.6：3D/2D 预览页支持（pcbView 菜单、预览→PCB 判定�
 	assert.match(built, /async function loadBoardData/);
 	assert.match(built, /resolvePreviewPcb/);
 });
+
+test('T22 v1.1.7：芯片误判修复（立创库属性/封装 LS 误匹配）、新器件规则、立创信息展示与自定义资料窗口', () => {
+	// 1) 实测板（智能USB拓展坞）真实误判回归
+	const fe21 = {
+		designator: 'U2',
+		name: 'FE2.1-CQFP48A',
+		value: 'FE2.1-CQFP48A',
+		footprint: 'LQFP-48_L7.0-W7.0-P0.50-LS9.0-BL',
+		manufacturer: 'TERMINUS',
+		manufacturerId: 'FE2.1-CQFP48A',
+		supplierId: 'C39693',
+		props: { 'LCSC Part Name': 'FE2.1 USB 2.0 高速7端口集线器控制器', 'USB Protocol': 'USB 2.0', 'Description': '应用功能:-;USB协议版本:USB 2.0;' },
+	};
+	let c = core.classifyComponent(fe21);
+	assert.equal(c.ruleId, 'usb-hub', 'FE2.1 应为 USB Hub 集线器控制器');
+	assert.equal(c.catId, 'interface', 'FE2.1 应归通信/接口，而不是连接器');
+	assert.notEqual(c.catId, 'connector');
+
+	// 封装里的 LS5.0（引脚跨距）不能把 INA226 误判成蜂鸣器
+	const ina = { designator: 'U3', name: 'INA226AIDGSR', footprint: 'MSOP-10_L3.0-W3.0-P0.50-LS5.0-BL', props: { 'LCSC Part Name': 'INA226AIDGSR' } };
+	c = core.classifyComponent(ina);
+	assert.equal(c.ruleId, 'power-monitor', 'INA226 应为电流/功率监测芯片');
+	assert.notEqual(c.ruleId, 'buzzer', '封装 LS5.0 不应命中蜂鸣器');
+
+	// 负载开关 / 快充受电 / 读卡器 / Type-C 连接器 / 结构件
+	assert.equal(core.classifyComponent({ designator: 'U1', name: 'MT9700', footprint: 'SOT-23-5_L3.0-W1.7-P0.95-LS2.8-BR' }).ruleId, 'load-switch');
+	const ch224 = core.classifyComponent({
+		designator: 'U4',
+		name: 'CH224K',
+		supplierId: 'C970699',
+		footprint: 'ESSOP-10_L4.9-W3.9-P1.0-LS6.0-TL-EP',
+		props: { 'LCSC Part Name': 'USBPD等多快充协议受电芯片CH224', 'Type': '受电控制器', 'Description': 'CH224Q/CH224A 为支持USB PD3.2 的USB PD 快充协议受电芯片…芯片内置高压LDO…' },
+	});
+	assert.equal(ch224.ruleId, 'usb-pd-sink', 'CH224K 应为快充受电芯片，描述里的“内置 LDO”不应误判成 LDO');
+	assert.equal(ch224.catId, 'power');
+	assert.equal(core.classifyComponent({ designator: 'U6', name: 'GL823K-HCY04', footprint: 'SSOP-16_L4.9-W3.9-P0.64-LS6.0-BL' }).ruleId, 'card-reader');
+	assert.equal(core.classifyComponent({ designator: 'USB7', name: 'KH-TYPE-C-16P', props: { 'LCSC Part Name': 'Type-C 母 卧贴', 'Connector Type': 'Type-C' } }).ruleId, 'connector');
+	assert.equal(core.classifyComponent({ designator: 'CARD1', name: 'TF-01A', props: { 'Connector Type': '卡座', 'Card Type': 'MicroSD卡(TF卡)' } }).ruleId, 'connector');
+	assert.equal(core.classifyComponent({ designator: 'SCREW1', name: '', footprint: 'M2螺丝' }).ruleId, 'structure');
+	// 真蜂鸣器（位号 LS1/SPK1/BZ1）仍要能识别
+	assert.equal(core.classifyComponent({ designator: 'LS1', name: '', footprint: '' }).ruleId, 'buzzer');
+	assert.equal(core.classifyComponent({ designator: 'SPK1', name: '', footprint: 'SPEAKER' }).ruleId, 'buzzer');
+	assert.equal(core.classifyComponent({ designator: 'U9', name: 'FE2.1 USB HUB' }).catId, 'interface');
+
+	// 2) 立创元件库信息进入诊断结果，供界面展示
+	const diag = core.buildDiagnosis(fe21);
+	assert.match(diag.lcscName, /FE2\.1 USB 2\.0/, '应带出立创名称');
+	assert.match(diag.lcscUrl, /lcsc\.com\/product-detail\/C39693/i, '有立创编号应生成立创链接');
+	assert.equal(diag.ruleId, 'usb-hub');
+	assert.equal(diag.custom, false);
+
+	// 3) 自定义资料：立创库查不到/判不准的型号，按型号（或立创编号）覆盖规则
+	core.setCustomParts({
+		'MY-CHIP-X': { cat: 'power', label: '自定义电源芯片', purpose: '这是一个测试作用', checks: ['测 VIN', '测 VOUT'], faults: ['无输出'], note: '备注' },
+		'C123456': { cat: 'interface', label: '按立创编号补充', purpose: '按编号命中的自定义资料' },
+	});
+	c = core.classifyComponent({ designator: 'U99', name: 'MY-CHIP-X' });
+	assert.equal(c.ruleId, 'custom');
+	assert.equal(c.catId, 'power');
+	assert.equal(c.partType, '自定义电源芯片');
+	assert.equal(c.custom, true);
+	const cd = core.buildDiagnosis({ designator: 'U99', name: 'MY-CHIP-X', pins: [] });
+	assert.equal(cd.purpose, '这是一个测试作用');
+	assert.deepEqual(cd.checks, ['测 VIN', '测 VOUT']);
+	assert.equal(cd.custom, true);
+	// 立创编号也能作为 key 命中；位号兜底（无型号时）
+	c = core.classifyComponent({ designator: 'U98', name: '', supplierId: 'C123456' });
+	assert.equal(c.ruleId, 'custom');
+	assert.equal(c.partType, '按立创编号补充');
+	assert.equal(core.customKeyOf({ designator: 'u98', name: 'my-chip-x' }), 'MY-CHIP-X');
+	// 清空自定义资料后恢复内置规则
+	core.setCustomParts({});
+	assert.equal(core.classifyComponent(fe21).ruleId, 'usb-hub');
+
+	// 4) 模板与构建产物：立创信息块、自定义资料弹窗与保存/删除入口
+	const tpl = fs.readFileSync(path.join(root, 'src/iframe-template.html'), 'utf-8');
+	for (const needle of ['pcb_anatomy_custom_parts_v1', 'id="partModalMask"', 'data-action="editPart"', 'lcsc-box', 'function reapplyCustom', 'function loadCustomParts', 'function savePartModal', 'function deletePartModal', 'core.setCustomParts']) {
+		assert.ok(tpl.includes(needle), `模板应包含 ${needle}`);
+	}
+	const built = fs.readFileSync(path.join(root, 'iframe/index.html'), 'utf-8');
+	for (const needle of ['partModalMask', 'lcsc-box', 'setCustomParts', 'usb-hub', 'power-monitor']) {
+		assert.ok(built.includes(needle), `构建产物应包含 ${needle}`);
+	}
+});
