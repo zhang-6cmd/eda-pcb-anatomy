@@ -2865,7 +2865,7 @@
 	global.AnatomyCore = API;
 })(typeof globalThis !== 'undefined' ? globalThis : this);
 		// 版本号由构建脚本从 extension.json 注入（scripts/build-iframe.mjs），避免手工改漏
-		var ANATOMY_VERSION = '1.15.0';
+		var ANATOMY_VERSION = '1.15.1';
 	</script>
 	<script>
 /* 嘉立创EDA扩展环境：没有离线演示数据，由 eda API 读取当前 PCB */
@@ -4831,7 +4831,7 @@
 		var ISO_BOARD_T = 63; // 1.6mm 板厚（mil）
 		var ISO_HEIGHT = { qfp: 55, sop: 65, sot23: 45, sot223: 65, res: 32, cap: 32, chip: 32, ind: 40, diode: 45, led: 45, crystal: 40, usbc: 115, header: 250, terminal: 330, barrel: 200, switch: 130, buzzer: 280, fuse: 55, testpoint: 18, ic: 70 };
 		var ISO_BODY_COLOR = { qfp: '#1b1f25', sop: '#1b1f25', sot23: '#1b1f25', sot223: '#1b1f25', ic: '#1b1f25', res: '#202329', cap: '#b78650', chip: '#25282e', ind: '#2b2e35', diode: '#22252b', led: '#a9c2d0', crystal: '#a7afb8', usbc: '#a7afb8', header: '#181b1f', terminal: '#1f6b46', barrel: '#16181b', switch: '#23272e', buzzer: '#17191c', fuse: '#c9a227', testpoint: '#d4af37' };
-		function isoActive() { return !!(state.iso && !state.schematicMode); }
+		function isoActive() { return !!state.iso; }
 		function isoInnerLayerKeys() {
 			var seen = {}, keys = [];
 			var arr = (state.routing && state.routing.tracks) || [];
@@ -4852,7 +4852,8 @@
 			return map;
 		}
 		function isoTrackZ(tr) {
-			var hs = ISO_BOARD_T / 2;
+			var hs = state.schematicMode ? 16 : ISO_BOARD_T / 2;
+			if (tr.lk === 'sch') return hs + 2.2;
 			if (tr.lk === 'top') return hs + 1.6;
 			if (tr.lk === 'bottom') return -hs - 1.6;
 			var map = isoInnerZMap();
@@ -4999,7 +5000,8 @@
 			var rx = num(state.isoRx, 32) * Math.PI / 180, ry = num(state.isoRy, -11) * Math.PI / 180;
 			var facing = Math.cos(rx) * Math.cos(ry);
 			var faceTop = facing >= 0;
-			var hs = ISO_BOARD_T / 2;
+			var isSchMode = !!state.schematicMode;
+			var hs = isSchMode ? 16 : ISO_BOARD_T / 2;
 			var picks = { comps: [], tracks: [] };
 			state._isoPicks = picks;
 			var selected = state.selectedId ? state.byId[state.selectedId] : null;
@@ -5067,17 +5069,19 @@
 				fillPolySp(sp, 'rgba(' + r + ',' + g2 + ',' + b + ',' + alpha + ')', 'rgba(' + r + ',' + g2 + ',' + b + ',' + Math.min(1, alpha + 0.25) + ')', 1);
 			}
 			function drawOneTrack(tr, z, pickable) {
-				if (tr.lk === 'top' && !state.showTopLayer) return;
-				if (tr.lk === 'bottom' && !state.showBottomLayer) return;
+				if (tr.lk !== 'sch') {
+					if (tr.lk === 'top' && !state.showTopLayer) return;
+					if (tr.lk === 'bottom' && !state.showBottomLayer) return;
+				}
 				var isHover = (tr === state.hoverTrack);
 				var inConn = !!(conn && connNets[tr.net]);
 				var isSelNet = !!(selNet && tr.net === selNet);
 				var baseA;
 				if (selNet) baseA = isSelNet ? 1 : 0.16;
 				else if (conn) baseA = inConn ? 0.96 : 0.14;
-				else baseA = 0.42 + lop * 0.22;
+				else baseA = tr.lk === 'sch' ? 0.95 : (0.42 + lop * 0.22);
 				var col = (isHover || isSelNet) ? trackHotColorOf(tr) : trackColorOf(tr);
-				var lw = clamp(num(tr.w, 8) * s * 0.95, 1.2, 7);
+				var lw = tr.lk === 'sch' ? clamp(1.8 + s * 0.6, 1.8, 2.6) : clamp(num(tr.w, 8) * s * 0.95, 1.2, 7);
 				var ptsWorld = [];
 				if (tr.kind === 'arc') {
 					var spts = traceArcPoints(tr);
@@ -5349,12 +5353,13 @@
 				drawCompsPass('bottom', false);
 				drawBoardFace(-hs, 0.62);
 				drawTracksByKind('bottom');
-				if (state.showBottomLayer) drawFilm(-hs - 0.4, 58, 146, 255, lop * 0.26);
+				if (!isSchMode && state.showBottomLayer) drawFilm(-hs - 0.4, 58, 146, 255, lop * 0.26);
 				drawBoardSide();
 				drawInnerTracks(true);
 				drawBoardFace(hs, 0.42);
-				if (state.showTopLayer) drawFilm(hs + 0.4, 255, 82, 82, lop * 0.22);
+				if (!isSchMode && state.showTopLayer) drawFilm(hs + 0.4, 255, 82, 82, lop * 0.22);
 				drawTracksByKind('top');
+				drawTracksByKind('sch');
 				drawVias(hs + 2.4);
 				drawSilk('top');
 				drawCompsPass('top', true);
@@ -5363,12 +5368,13 @@
 				drawCompsPass('top', false);
 				drawBoardFace(hs, 0.62);
 				drawTracksByKind('top');
-				if (state.showTopLayer) drawFilm(hs + 0.4, 255, 82, 82, lop * 0.22);
+				if (!isSchMode && state.showTopLayer) drawFilm(hs + 0.4, 255, 82, 82, lop * 0.22);
 				drawBoardSide();
 				drawInnerTracks(false);
 				drawBoardFace(-hs, 0.42);
-				if (state.showBottomLayer) drawFilm(-hs - 0.4, 58, 146, 255, lop * 0.26);
+				if (!isSchMode && state.showBottomLayer) drawFilm(-hs - 0.4, 58, 146, 255, lop * 0.26);
 				drawTracksByKind('bottom');
+				drawTracksByKind('sch');
 				drawVias(-hs - 2.4);
 				drawSilk('bottom');
 				drawCompsPass('bottom', true);
@@ -6684,7 +6690,7 @@
 				var pk = isoPickAt(sp.x, sp.y);
 				th = pk.tr;
 				hit = th ? null : pk.comp;
-				var zq = th ? isoTrackZ(th) : (hit ? (layerSideOf(hit) === 'top' ? 1 : -1) * (ISO_BOARD_T / 2 + 1.5 + (ISO_HEIGHT[_pkgKind(hit)] || 55)) : 0);
+				var zq = th ? isoTrackZ(th) : (hit ? (layerSideOf(hit) === 'top' ? 1 : -1) * ((state.schematicMode ? 16 : ISO_BOARD_T / 2) + 1.5 + (ISO_HEIGHT[_pkgKind(hit)] || 55)) : 0);
 				var ptI = isoUnproject(e.clientX, e.clientY, zq);
 				wx = (ptI.x - state.view.tx) / state.view.scale;
 				wy = (state.view.ty - ptI.y) / state.view.scale;
@@ -7034,7 +7040,7 @@
 				if (typeof state.isoRy !== 'number' || !isFinite(state.isoRy)) state.isoRy = -11;
 			}
 			applyIsoTransform();
-			if (state.iso) setStatus('● 立体视角 · 真实 3D 板厚与元件立体封装', 'ok', '按住画布拖动 = 绕中心 360° 旋转 / 俯仰翻转 · 滚轮缩放 · 双击复位');
+			if (state.iso) setStatus(state.schematicMode ? '● 立体视角 · 原理图 3D 立体视图' : '● 立体视角 · 真实 3D 板厚与元件立体封装', 'ok', '按住画布拖动 = 绕中心 360° 旋转 / 俯仰翻转 · 滚轮缩放 · 双击复位');
 			else setStatus('已退出立体视角 · 回到平面视图', 'ok', '按住拖动为平移');
 			draw();
 		});
