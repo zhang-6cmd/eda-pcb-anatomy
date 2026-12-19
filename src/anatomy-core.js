@@ -83,7 +83,7 @@
 			id: 'ldo',
 			cat: 'power',
 			label: '线性稳压器（LDO）',
-			match: /AMS1117|AMS1085|LM1117|ME6211|ME6219|ME6206|RT9013|RT9193|XC6206|XC6219|XC6220|HT7333|HT7833|HT7550|HT75\d\d|HT73\d\d|78L?\d{2}|79L?\d{2}|LP2985|LP5907|SPX3819|TPS7A|LM3940|AP2112|AP2204|MIC5219|MCP1700|SE8117|SM1117|LDO|线性稳压/i,
+			match: /AMS1117|AMS1085|LM1117|ME6211|ME6219|ME6206|RT9013|RT9193|XC6206|XC6219|XC6220|HT7833|LP2985|LP5907|SPX3819|TPS7A|LM3940|AP2112|AP2204|MIC5219|MCP1700|SE8117|SM1117|(?<![A-Z0-9])(?:HT7550|HT75\d\d|HT73\d\d|78L?\d{2}|79L?\d{2}|LDO)(?![A-Z0-9])|线性稳压/i,
 			purpose: '线性稳压器（LDO，低压差线性稳压）：把输入电压线性降压并稳定到低压（常见 5V→3.3V、5V→1.8V），给主控、传感器等后级供电；外围通常只有输入/输出滤波电容，电路简单、噪声低但会发热。',
 			checks: [
 				'断电先测：VIN 对 GND、VOUT 对 GND 的二极管档阻值都应有几百以上；为 0Ω 说明本级或后级短路。',
@@ -836,7 +836,8 @@
 	// - 不拼 Footprint / 3D 模型等无关文本：封装里的 LS5.0 / LS6.0（引脚跨距）曾被误当成蜂鸣器位号 LSx
 	// - 不拼 Description 长文：像 CH224 的“内置高压 LDO”会把受电诱骗芯片误判成 LDO
 	// Description 只在界面展示，不参与规则匹配
-	var BRIEF_PROP_KEYS = /^(LCSC Part Name|LCSC Part|Connector Type|Card Type|Type)$/i;
+	// 不含 LCSC Part（立创编号 Cxxxxxx 如 C279569 里的 7956 会误中 79xx 稳压器等数字规则）；描述性长文仍不参与匹配
+	var BRIEF_PROP_KEYS = /^(LCSC Part Name|Connector Type|Card Type|Type)$/i;
 	function propsText(props) {
 		if (!props) return '';
 		if (typeof props === 'string') return props;
@@ -870,7 +871,8 @@
 
 	function haystackOf(c) {
 		// 不再拼 footprint：封装串里的 LS5.0（引脚跨距）、SOT-23、USB-C-SMD 等字样容易误伤规则
-		return [c.designator, c.name, c.value, c.manufacturer, c.manufacturerId, c.supplierId, propsText(c.props)]
+		// 不含 supplierId：立创编号 C279569 里的 7956 曾让 STM32F103C8T6TR 误判成线性稳压器（命中 79xx）
+		return [c.designator, c.name, c.value, c.manufacturer, c.manufacturerId, propsText(c.props)]
 			.map(upper)
 			.join(' ');
 	}

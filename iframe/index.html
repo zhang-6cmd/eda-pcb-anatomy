@@ -355,6 +355,7 @@
 			</div>
 			<div class="stats" id="stats"></div>
 			<div class="actions">
+				<button class="btn" id="btnPopout" title="弹出为独立窗口：脱离嘉立创EDA 窗口，可拖到窗口外或另一块屏幕，仍与 EDA 实时联动">⧉ 独立窗口</button>
 				<button class="btn" id="btnRefresh" title="重新读取当前 PCB 元件">刷新</button>
 				<button class="btn" id="btnFit" title="适应窗口">适应</button>
 				<button class="btn" id="btnIso" title="切换立体俯视">立体视角</button>
@@ -536,7 +537,7 @@
 			id: 'ldo',
 			cat: 'power',
 			label: '线性稳压器（LDO）',
-			match: /AMS1117|AMS1085|LM1117|ME6211|ME6219|ME6206|RT9013|RT9193|XC6206|XC6219|XC6220|HT7333|HT7833|HT7550|HT75\d\d|HT73\d\d|78L?\d{2}|79L?\d{2}|LP2985|LP5907|SPX3819|TPS7A|LM3940|AP2112|AP2204|MIC5219|MCP1700|SE8117|SM1117|LDO|线性稳压/i,
+			match: /AMS1117|AMS1085|LM1117|ME6211|ME6219|ME6206|RT9013|RT9193|XC6206|XC6219|XC6220|HT7833|LP2985|LP5907|SPX3819|TPS7A|LM3940|AP2112|AP2204|MIC5219|MCP1700|SE8117|SM1117|(?<![A-Z0-9])(?:HT7550|HT75\d\d|HT73\d\d|78L?\d{2}|79L?\d{2}|LDO)(?![A-Z0-9])|线性稳压/i,
 			purpose: '线性稳压器（LDO，低压差线性稳压）：把输入电压线性降压并稳定到低压（常见 5V→3.3V、5V→1.8V），给主控、传感器等后级供电；外围通常只有输入/输出滤波电容，电路简单、噪声低但会发热。',
 			checks: [
 				'断电先测：VIN 对 GND、VOUT 对 GND 的二极管档阻值都应有几百以上；为 0Ω 说明本级或后级短路。',
@@ -1289,7 +1290,8 @@
 	// - 不拼 Footprint / 3D 模型等无关文本：封装里的 LS5.0 / LS6.0（引脚跨距）曾被误当成蜂鸣器位号 LSx
 	// - 不拼 Description 长文：像 CH224 的“内置高压 LDO”会把受电诱骗芯片误判成 LDO
 	// Description 只在界面展示，不参与规则匹配
-	var BRIEF_PROP_KEYS = /^(LCSC Part Name|LCSC Part|Connector Type|Card Type|Type)$/i;
+	// 不含 LCSC Part（立创编号 Cxxxxxx 如 C279569 里的 7956 会误中 79xx 稳压器等数字规则）；描述性长文仍不参与匹配
+	var BRIEF_PROP_KEYS = /^(LCSC Part Name|Connector Type|Card Type|Type)$/i;
 	function propsText(props) {
 		if (!props) return '';
 		if (typeof props === 'string') return props;
@@ -1323,7 +1325,8 @@
 
 	function haystackOf(c) {
 		// 不再拼 footprint：封装串里的 LS5.0（引脚跨距）、SOT-23、USB-C-SMD 等字样容易误伤规则
-		return [c.designator, c.name, c.value, c.manufacturer, c.manufacturerId, c.supplierId, propsText(c.props)]
+		// 不含 supplierId：立创编号 C279569 里的 7956 曾让 STM32F103C8T6TR 误判成线性稳压器（命中 79xx）
+		return [c.designator, c.name, c.value, c.manufacturer, c.manufacturerId, propsText(c.props)]
 			.map(upper)
 			.join(' ');
 	}
@@ -2837,10 +2840,40 @@
 	global.AnatomyCore = API;
 })(typeof globalThis !== 'undefined' ? globalThis : this);
 		// 版本号由构建脚本从 extension.json 注入（scripts/build-iframe.mjs），避免手工改漏
-		var ANATOMY_VERSION = '1.9.0';
+		var ANATOMY_VERSION = '1.10.0';
 	</script>
 	<script>
 /* 嘉立创EDA扩展环境：没有离线演示数据，由 eda API 读取当前 PCB */
+	</script>
+	<script>
+	/* 独立窗口引导：在 EDA 内点「⧉ 独立窗口」后由 window.open 打开的新窗口没有 EDA 直接注入的 eda 对象，
+	   这里先从打开它的内嵌面板窗口借用同一份 eda 接口引用（同一扩展、同一 EDA 会话）；
+	   借到后刷新/读取/定位/网络高亮等全部功能与内嵌面板一致，仍然实时联动。 */
+	(function () {
+		'use strict';
+		var isPop = false;
+		try {
+			isPop = (window.name === 'pcb_anatomy_popout') || ((location.hash || '').indexOf('pcb-anatomy-popout') >= 0);
+		} catch (e) {}
+		window.__ANATOMY_POPOUT__ = isPop;
+		if (!isPop) return;
+		function pullEda() {
+			if (window.eda) return true;
+			try {
+				if (window.opener && window.opener.eda) { window.eda = window.opener.eda; return true; }
+			} catch (e) {}
+			try {
+				if (window.__ANATOMY_INJECT_EDA__) { window.eda = window.__ANATOMY_INJECT_EDA__; return true; }
+			} catch (e) {}
+			return false;
+		}
+		pullEda();
+		var tries = 0;
+		var timer = setInterval(function () {
+			tries++;
+			if (pullEda() || tries > 300) clearInterval(timer);
+		}, 200);
+	})();
 	</script>
 	<script>
 	(function () {
@@ -2851,6 +2884,8 @@
 		var canvas = $('board');
 		var stage = $('stage');
 		var ctx = canvas.getContext('2d');
+		var IS_POPOUT = !!window.__ANATOMY_POPOUT__;
+		if (IS_POPOUT) { try { document.title = 'PCB 解剖台 · 独立窗口'; } catch (e) {} }
 
 		var state = {
 			comps: [],
@@ -5753,6 +5788,9 @@
 			$('btnIso').classList.toggle('on', state.iso);
 		});
 		$('btnRefresh').addEventListener('click', function () { refresh(); });
+		$('btnPopout').addEventListener('click', function () { popOutDetached(); });
+		if (IS_POPOUT) { var bpp = $('btnPopout'); if (bpp) { bpp.textContent = '已在独立窗口'; bpp.disabled = true; bpp.title = '当前已经在独立窗口中运行'; } }
+		if (IS_POPOUT) { var bp0 = $('btnFit'); if (bp0) bp0.title = '适应窗口（独立窗口）'; }
 		// 导出报告：先出精简/全量小菜单，避免默认一次性倒 100 KB 工单
 		$('btnReport').addEventListener('click', function (e) {
 			e.stopPropagation();
@@ -5952,6 +5990,10 @@
 			return new Promise(function (resolve) {
 				var t0 = Date.now();
 				(function check() {
+					if (IS_POPOUT && typeof eda === 'undefined') {
+						try { if (window.opener && window.opener.eda) window.eda = window.opener.eda; } catch (e) {}
+						try { if (!window.eda && window.__ANATOMY_INJECT_EDA__) window.eda = window.__ANATOMY_INJECT_EDA__; } catch (e) {}
+					}
 					if (typeof eda !== 'undefined' && eda && (eda.pcb_PrimitiveComponent || eda.sch_PrimitiveComponent)) return resolve(true);
 					if (Date.now() - t0 > timeoutMs) return resolve(false);
 					setTimeout(check, 250);
@@ -6083,8 +6125,10 @@
 					el.textContent = (state.previewLabel || '预览') + ' · 只读查看';
 					el.title = '当前在' + (state.previewLabel || '预览') + '页：解剖台已从对应 PCB 读取元件数据；定位/高亮等画布操作会切到 PCB 编辑页';
 				} else if (state.edaOk) {
-					el.textContent = '嘉立创EDA 扩展';
-					el.title = '嘉立创EDA 扩展';
+					el.textContent = IS_POPOUT ? '独立窗口 · 与 EDA 实时联动' : '嘉立创EDA 扩展';
+					el.title = IS_POPOUT ? '独立窗口：借用原面板窗口的 EDA 接口，选中、定位、网络高亮与嘉立创EDA 实时联动' : '嘉立创EDA 扩展';
+				} else if (IS_POPOUT) {
+					el.textContent = '独立窗口';
 				}
 			}
 			// 预览页里点「在 PCB 中定位」等需要画布的操作前：切到（必要时临时打开）对应 PCB 编辑标签页
@@ -6519,10 +6563,13 @@
 			if (!ok) {
 				state.loading = false;
 				state.edaOk = false;
+				if (IS_POPOUT && await loadPopoutSnapshot()) return;
 				$('overlayMsg').className = 'overlay-msg show';
-				$('overlayMsg').innerHTML = '<div class="card"><div class="big">未检测到嘉立创EDA 环境</div>请在嘉立创EDA专业版的 PCB 编辑器、原理图页或 3D 预览页中，通过顶部菜单「解剖台 → 打开 PCB 解剖台」进入。<br/><button class="btn" id="retryBtn" style="margin-top:10px">重新检测</button></div>';
+				$('overlayMsg').innerHTML = IS_POPOUT
+					? '<div class="card"><div class="big">独立窗口未连接到嘉立创EDA</div>请保持打开解剖台的那一层 EDA 面板/标签页不关闭（可以隐藏或最小化），再点「重新连接」；也可以关闭本窗口，回到 EDA 里重新打开解剖台。<br/><button class="btn" id="retryBtn" style="margin-top:10px">重新连接</button></div>'
+					: '<div class="card"><div class="big">未检测到嘉立创EDA 环境</div>请在嘉立创EDA专业版的 PCB 编辑器、原理图页或 3D 预览页中打开：顶部「高级(A) → 扩展 → 解剖台」（或顶部菜单栏右侧「∨」更多里的「解剖台」），也可以直接按快捷键 <b>Alt+Shift+A</b>。<br/><button class="btn" id="retryBtn" style="margin-top:10px">重新检测</button></div>';
 				var rb = $('retryBtn'); if (rb) rb.addEventListener('click', function () { $('overlayMsg').className = 'overlay-msg'; refresh(); });
-				setStatus('● 未连接 EDA', 'warn', '等待在 PCB 编辑器或原理图页中打开');
+				setStatus('● 未连接 EDA', 'warn', IS_POPOUT ? '保持原面板窗口不关闭，再点重新连接' : '等待在 PCB 编辑器或原理图页中打开');
 				return;
 			}
 			state.edaOk = true;
@@ -6531,6 +6578,7 @@
 				state.previewMode = !!res.preview;
 				state.schematicMode = !!res.schematic;
 				state.previewLabel = res.label || '';
+				state.netSource = res.netSource || '';
 				state.previewPcb = res.pcb || null;
 				syncPreviewTag();
 				var name = res.name;
@@ -6583,6 +6631,76 @@
 			} catch (e) {}
 		}
 
+		// ---------------- 独立窗口（弹出，脱离嘉立创EDA 窗口） ----------------
+		var POPOUT_SNAPSHOT_KEY = 'pcb_anatomy_popout_snapshot';
+		function popOutDetached() {
+			if (IS_POPOUT || DEMO) return;
+			if (!state.edaOk) { setStatus('… 尚未连接 EDA，无法弹出独立窗口', 'warn', '请先确认已读取到当前 PCB / 原理图数据'); return; }
+			var target = 'pcb_anatomy_popout';
+			var url = String(location.href || '').split('#')[0] + '#pcb-anatomy-popout=1';
+			var availW = (typeof screen !== 'undefined' && screen.availWidth) ? screen.availWidth : 1400;
+			var availH = (typeof screen !== 'undefined' && screen.availHeight) ? screen.availHeight : 900;
+			var sw = Math.max(880, Math.min(1480, availW - 80));
+			var sh = Math.max(620, Math.min(980, availH - 100));
+			var sl = (typeof screen !== 'undefined' && typeof screen.availLeft === 'number') ? screen.availLeft : 0;
+			var st = (typeof screen !== 'undefined' && typeof screen.availTop === 'number') ? screen.availTop : 0;
+			var left = sl + Math.max(0, Math.round((availW - sw) / 2));
+			var top = st + Math.max(0, Math.round((availH - sh) / 2));
+			var feat = 'popup=yes,width=' + sw + ',height=' + sh + ',left=' + left + ',top=' + top + ',resizable=yes,scrollbars=no,toolbar=no,menubar=no,location=no,status=no';
+			try {
+				localStorage.setItem(POPOUT_SNAPSHOT_KEY, JSON.stringify({
+					name: $('boardName').textContent || '',
+					rawList: state.rawList || [],
+					routing: state.routing || null,
+					schematicMode: !!state.schematicMode,
+					previewMode: !!state.previewMode,
+					previewLabel: state.previewLabel || '',
+					netSource: state.netSource || '',
+					ts: Date.now(),
+				}));
+			} catch (e) {}
+			var w = null;
+			try { w = window.open(url, target, feat); } catch (e) {}
+			if (!w) {
+				setStatus('… 独立窗口被浏览器拦截', 'warn', '请允许本站弹出窗口后重试（嘉立创EDA 桌面端会直接弹出独立窗口）');
+				return;
+			}
+			try { w.focus(); } catch (e) {}
+			// 兜底：把 eda 接口引用直接注入新窗口（新窗口 window.opener 被隔离时仍可实时读取）
+			var tries = 0;
+			var inject = setInterval(function () {
+				tries++;
+				try {
+					if (w.closed) { clearInterval(inject); return; }
+					if (!w.eda && window.eda) w.eda = window.eda;
+					w.__ANATOMY_INJECT_EDA__ = window.eda;
+					if (tries > 3 && w.eda) clearInterval(inject);
+				} catch (e) {}
+				if (tries > 200) clearInterval(inject);
+			}, 150);
+			// 隐藏内嵌面板（只隐藏不销毁 iframe，保持 EDA 接口通道存活），把 EDA 主窗口让出来
+			try {
+				if (window.eda && eda.sys_IFrame && typeof eda.sys_IFrame.hideIFrame === 'function') eda.sys_IFrame.hideIFrame('pcb-anatomy-panel');
+			} catch (e) {}
+		}
+
+		async function loadPopoutSnapshot() {
+			var raw = null;
+			try { raw = JSON.parse(localStorage.getItem(POPOUT_SNAPSHOT_KEY) || 'null'); } catch (e) {}
+			if (!raw || !raw.rawList || !raw.rawList.length) return false;
+			state.edaOk = false;
+			state.schematicMode = !!raw.schematicMode;
+			state.previewMode = !!raw.previewMode;
+			state.previewLabel = raw.previewLabel || '';
+			state.netSource = raw.netSource || '';
+			syncPreviewTag();
+			await setComponents(raw.rawList, raw.name || '当前板（独立窗口快照）', 'popout', raw.routing || null);
+			var el = $('modeTag'); if (el) el.textContent = '独立窗口 · 快照（未连接 EDA）';
+			setStatus('● 独立窗口（快照模式）', 'warn', '没能拿到 EDA 实时接口（打开它的面板已关闭）；当前可离线查看这份数据，重新打开面板后再点「⧉ 独立窗口」即可恢复实时联动');
+			$('btnRefresh').disabled = false;
+			return true;
+		}
+
 		async function loadDemo() {
 			state.edaOk = false;
 			document.body.classList.add('demo');
@@ -6590,11 +6708,27 @@
 			await setComponents(DEMO.components || [], DEMO.boardName || 'AX-7 参考板（离线演示）', 'demo', DEMO.routing || null);
 			setStatus('● 离线预览模式', 'ok', '模拟板数据 · 仅用于演示界面与规则库');
 			$('btnRefresh').disabled = true;
+			var bpd = $('btnPopout'); if (bpd) bpd.style.display = 'none';
 		}
 
 		// 与 EDA 画布选中联动
 		setInterval(async function () {
-			if (!state.edaOk || DEMO || state.loading) return;
+			if (DEMO) return;
+			// 菜单「在新窗口独立打开解剖台」通过扩展配置传过来的弹出请求（面板已经存在被再次唤起时也能响应）
+			try {
+				if (window.eda && eda.sys_Storage) {
+					var popReq = await eda.sys_Storage.getExtensionUserConfig('pcb_anatomy_popout');
+					if (popReq && !IS_POPOUT) {
+						if (state.edaOk && !state.loading) {
+							await eda.sys_Storage.setExtensionUserConfig('pcb_anatomy_popout', '');
+							popOutDetached();
+							return;
+						}
+						return;
+					}
+				}
+			} catch (e) {}
+			if (!state.edaOk || state.loading) return;
 			try {
 				// 跟踪当前标签页类型：用户在 PCB 编辑页与 3D 预览页之间手动切换时同步「只读查看」标记与画布联动
 				var cd = await getDocInfoSafe();

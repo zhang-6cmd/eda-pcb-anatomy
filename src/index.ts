@@ -10,14 +10,34 @@ import extensionConfig from '../extension.json' with { type: 'json' };
 const IFRAME_ID = 'pcb-anatomy-panel';
 const IFRAME_PATH = '/iframe/index.html';
 const FOCUS_KEY = 'pcb_anatomy_focus';
+const POPOUT_KEY = 'pcb_anatomy_popout';
 
 export function activate(): void {
-	// 菜单在 headerMenus 中声明，此处无需额外注册
+	// 菜单在 extension.json 的 headerMenus 中声明（EDA 会放在「高级(A) → 扩展」或顶部栏「∨」更多里）
+	// 为了不用找菜单，再注册一个全局快捷键 Alt+Shift+A：任意页面直接打开解剖台
+	try {
+		if (eda.sys_ShortcutKey && typeof eda.sys_ShortcutKey.registerShortcutKey === 'function')
+			eda.sys_ShortcutKey.registerShortcutKey(['ALT', 'SHIFT', 'A'], '打开 PCB 解剖台', openAnatomy).catch(() => {});
+	}
+	catch {
+		// 快捷键注册失败不影响菜单与面板
+	}
 }
 
-function openPanel(): void {
+async function openPanel(): Promise<void> {
 	try {
-		eda.sys_IFrame.openIFrame(IFRAME_PATH, 1320, 840, IFRAME_ID, {
+		// 面板可能只是被「独立窗口」隐藏了（iframe 仍存活以保持 EDA 接口通道），优先重新显示而不是重复创建
+		if (eda.sys_IFrame && typeof eda.sys_IFrame.showIFrame === 'function') {
+			try {
+				const shown = await eda.sys_IFrame.showIFrame(IFRAME_ID);
+				if (shown)
+					return;
+			}
+			catch {
+				// 忽略：继续走新开面板
+			}
+		}
+		await eda.sys_IFrame.openIFrame(IFRAME_PATH, 1320, 840, IFRAME_ID, {
 			maximizeButton: true,
 			minimizeButton: true,
 		});
@@ -32,7 +52,18 @@ function openPanel(): void {
 
 /** 菜单：打开 PCB 解剖台 */
 export function openAnatomy(): void {
-	openPanel();
+	void openPanel();
+}
+
+/** 菜单：在新窗口独立打开解剖台（脱离嘉立创EDA 窗口，仍与 EDA 实时联动） */
+export async function openAnatomyDetached(): Promise<void> {
+	try {
+		await eda.sys_Storage.setExtensionUserConfig(POPOUT_KEY, '1');
+	}
+	catch {
+		// 存储失败时面板仍会打开，用户可在面板右上角点「⧉ 独立窗口」
+	}
+	await openPanel();
 }
 
 /** 菜单：解剖当前选中的元件（把位号带给解剖台并自动选中） */
@@ -45,7 +76,7 @@ export async function inspectSelected(): Promise<void> {
 		const doc = await eda.dmt_SelectControl.getCurrentDocumentInfo();
 		const dt = doc ? Number(doc.documentType) : Number.NaN;
 		if (dt === 12 || dt === 15 || dt === 27) {
-			openPanel();
+			await openPanel();
 			return;
 		}
 		if (dt === 1)
@@ -89,7 +120,7 @@ export async function inspectSelected(): Promise<void> {
 	catch {
 		// 存储失败不影响打开面板，用户可在面板里手动点选
 	}
-	openPanel();
+	await openPanel();
 }
 
 /** 菜单：关于 */
@@ -97,6 +128,8 @@ export function about(): void {
 	eda.sys_Dialog.showInformationMessage(
 		`PCB 解剖台 · 元件作用助手 v${extensionConfig.version}\n\n`
 		+ '在 PCB 编辑器、原理图图页与 3D PCB 预览页中图形化查看元件分布；点选元件即高亮定位并显示（3D 预览页为只读查看，定位时自动切到 PCB 编辑页；原理图页按网表把同网络相连的元件用直线连接）：\n'
+		+ '· 面板右上角「⧉ 独立窗口」可弹出为独立窗口（脱离嘉立创EDA 窗口，可拖到其他屏幕，仍实时联动）\n'
+		+ '· 打开入口：顶部「高级(A) → 扩展 → 解剖台」或顶部栏右侧「∨」更多菜单，也可按快捷键 Alt+Shift+A\n'
 		+ '· 它在电路里的作用\n'
 		+ '· 辅助判断：断电/上电怎么测、正常值范围\n'
 		+ '· 常见故障与排查方向\n'

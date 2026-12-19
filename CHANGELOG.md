@@ -1,3 +1,15 @@
+## 1.10.0（2026-12-19）
+
+解剖台支持弹出为独立系统窗口（脱离嘉立创EDA 窗口，仍与 EDA 实时联动）；修正打开入口（原理图环境键 `schematic` + 全局快捷键）；修复立创编号把 STM32 误判成 LDO：
+
+- **「⧉ 独立窗口」弹出**：`src/iframe-template.html` 顶栏新增按钮，`popOutDetached()` 用 `window.open(url + '#pcb-anatomy-popout=1', 'pcb_anatomy_popout', 'width=…,height=…,left=…,top=…,resizable=yes,…')` 打开独立系统窗口（EDA 桌面端为新的 Electron 窗口，有独立任务栏按钮和标题栏，可拖出 EDA 窗口/移到副屏）；弹出前把当前板数据写入 `localStorage['pcb_anatomy_popout_snapshot']`。
+- **借用 EDA 接口实时联动**：新增独立窗口引导脚本（主脚本前）：识别 `window.name === 'pcb_anatomy_popout'` 或 URL hash `#pcb-anatomy-popout=1`，从 `window.opener.eda` 或打开的窗口注入的 `__ANATOMY_INJECT_EDA__` 取得同一份 `eda` 接口引用，独立窗口内刷新/选中/定位/网络高亮/AI 等全套功能与内嵌面板完全一致；`waitForEda` 在独立窗口里同步从 opener 拉取；`modeTag` 显示「独立窗口 · 与 EDA 实时联动」，`document.title` 改为「PCB 解剖台 · 独立窗口」。
+- **腾出 EDA 窗口 + 降级兜底**：弹出成功后调用 `eda.sys_IFrame.hideIFrame('pcb-anatomy-panel')` 隐藏（不销毁）内嵌面板 iframe，EDA 接口通道继续存活；`popOutDetached` 还通过 150ms 定时器尝试 `w.eda = window.eda` 兜底（即使新窗口拿不到 opener）；无 opener / 原面板被销毁时，`waitForEda` 超时后自动 `loadPopoutSnapshot()` 以只读快照渲染（顶部标签「独立窗口 · 快照（未连接 EDA）」，3 个元件可正常浏览），状态栏说明并可点「刷新」重连。
+- **菜单入口修正**：`extension.json` 顶部菜单键由已弃用的 `sch` 改为现行 `schematic`（EDA 4.1.128 的 `insertHeaderMenus` 支持表里两者都并到 sch，但规范键为 schematic），并把「解剖台」菜单补齐到 home / blank / schematic / symbol / pcb / footprint / pcbView / panel / panelView 全部环境（打开 / 在新窗口独立打开 / 有选中的页面含解剖当前选中的元件 / 关于）；定位到 EDA 会把扩展菜单收在顶部栏「∨」/ 高级(A) 里。`src/index.ts` 的 `activate()` 新增全局快捷键 `Alt+Shift+A`（`eda.sys_ShortcutKey.registerShortcutKey(['ALT','SHIFT','A'], '打开 PCB 解剖台', openAnatomy)`）；`openAnatomyDetached()` 写存储标记 `pcb_anatomy_popout=1` 再打开面板，模板 800ms 轮询读取到标记后自动调用 `popOutDetached()`；`openPanel()` 改为优先 `showIFrame`（隐藏过的面板重新显示）再 `openIFrame`。
+- **修复 STM32F103C8T6TR 误判 LDO**：`haystackOf` 不再拼 `supplierId`，`BRIEF_PROP_KEYS` 去掉 `LCSC Part`（立创编号 `C279569` 的 `7956` 曾命中 `79L?\d{2}`）；LDO 正则对 78Lxx/79Lxx/HT75xx/HT73xx/HT7550/LDO 加字母数字边界（`(?<![A-Z0-9])…(?![A-Z0-9])`），真 LDO（AMS1117、78L05、79L05、HT7550、HT7333）与 Type=线性稳压器仍命中；U1 STM32F103C8T6TR 恢复识别为「主控/微控制器（MCU）」。
+- **测试与验证**：新增 T33（9 个环境菜单/schematic 键/独立窗口菜单/快捷键/弹出按钮/借用 eda/hideIFrame/快照兜底）与 T34（C279569 回归 + 真 LDO 仍命中）；`npm test` 34/34 通过，`npx eslint` 0 错误，`npx tsc --noEmit` 0 错误；无头 Edge 模拟 EDA 壳（host 页创建 blob iframe 并注入 eda）端到端实测：内嵌面板读取 3 元件 → 点「⧉ 独立窗口」→ 新目标加载（hash `#pcb-anatomy-popout=1`、`hasEda=object`、`window.__ANATOMY_POPOUT__=true`、正常显示 3 元件与「原理图 · 直线连接」）→ host 日志出现 `hide:pcb-anatomy-panel` 且内嵌面板 display:none；在独立窗口点 U1 → host 日志新增 `clear → sel:U1 → zoom:100,100,2`（实时联动成立）；无 opener 的新标签等待 6s 后自动回退「独立窗口 · 快照（未连接 EDA）」并显示 3 个元件；全流程 0 JS 异常。
+- 构建产物 `build/dist/pcb-anatomy_v1.10.0.eext`（同一版本号在 EDA 里重复导入不会刷新，装新版请确认版本号为 1.10.0）。
+
 ## 1.9.0（2026-12-19）
 
 原理图图页也能用解剖台：同网络相连的元件之间用直线连接（青绿色），不再局限于 PCB 页：

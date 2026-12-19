@@ -893,7 +893,7 @@ test('T27 v1.4.0：国内外主流大模型服务商全覆盖（国内 13 + 国�
 	}
 	// 版本
 	const ext = JSON.parse(fs.readFileSync(new URL('../extension.json', import.meta.url), 'utf8'));
-	assert.equal(ext.version, '1.9.0');
+	assert.equal(ext.version, '1.10.0');
 });
 
 test('T28 v1.5.0：选中元件后按实际走线连接（顶层红 / 底层蓝）并只显示相连引脚', () => {
@@ -957,7 +957,7 @@ test('T29 v1.6.0：丝印针脚名/网络名压在走线之上，走线可单独
 	assert.ok(clickBody.includes('hitTestRoute') && clickBody.includes('if (thit) { selectRoute(thit.tr); return; }'), '点击走线应优先单选走线');
 	// 版本
 	const ext = JSON.parse(fs.readFileSync(new URL('../extension.json', import.meta.url), 'utf8'));
-	assert.equal(ext.version, '1.9.0');
+	assert.equal(ext.version, '1.10.0');
 });
 
 test('T30 v1.7.0：点击走线高亮整条网络，按对应层色更亮更艳（不变白），其余走线变淡', () => {
@@ -980,7 +980,7 @@ test('T30 v1.7.0：点击走线高亮整条网络，按对应层色更亮更艳�
 	assert.ok(fnBody.includes('lw + 7') && fnBody.includes('lw2 + 2.8'), '整条线应加粗并带外发光');
 	// 版本
 	const ext = JSON.parse(fs.readFileSync(new URL('../extension.json', import.meta.url), 'utf8'));
-	assert.equal(ext.version, '1.9.0');
+	assert.equal(ext.version, '1.10.0');
 });
 
 test('T31 v1.8.0：走线信息框覆盖整个窗口可任意拖动，不局限在 PCB 画布内', () => {
@@ -1009,16 +1009,16 @@ test('T31 v1.8.0：走线信息框覆盖整个窗口可任意拖动，不局限�
 	assert.ok(tpl.slice(drawStart, drawEnd).includes('syncRouteTip();'), 'draw() 应同步 DOM 浮框');
 	// 版本
 	const ext = JSON.parse(fs.readFileSync(new URL('../extension.json', import.meta.url), 'utf8'));
-	assert.equal(ext.version, '1.9.0');
+	assert.equal(ext.version, '1.10.0');
 });
 
 test('T32 v1.9.0：原理图页可用——读取网表/导线，把同网络相连的元件用直线连接', () => {
 	const tpl = fs.readFileSync(path.join(root, 'src/iframe-template.html'), 'utf-8');
 	const ext = JSON.parse(fs.readFileSync(new URL('../extension.json', import.meta.url), 'utf8'));
-	assert.equal(ext.version, '1.9.0');
+	assert.equal(ext.version, '1.10.0');
 	// 原理图菜单入口 + 分类
-	assert.ok(Array.isArray(ext.headerMenus.sch) && ext.headerMenus.sch.length > 0, 'extension.json 应声明 sch 顶部菜单');
-	const schMenu = ext.headerMenus.sch[0].menuItems.map(x => x.registerFn);
+	assert.ok(Array.isArray(ext.headerMenus.schematic) && ext.headerMenus.schematic.length > 0, 'extension.json 应声明 sch 顶部菜单');
+	const schMenu = ext.headerMenus.schematic[0].menuItems.map(x => x.registerFn);
 	assert.ok(schMenu.includes('openAnatomy') && schMenu.includes('inspectSelected') && schMenu.includes('about'), 'sch 菜单应包含打开/解剖选中/关于');
 	assert.ok((ext.categories || []).includes('Schematic'), '分类应包含 Schematic');
 	// 图层类型：原理图直线（sch）
@@ -1078,4 +1078,47 @@ test('T32 v1.9.0：原理图页可用——读取网表/导线，把同网络相
 	}
 	// 现有 PCB 走线逻辑仍保留
 	assert.ok(tpl.includes('lk === \'top\' ? \'顶层\'') && tpl.includes('#ff4d5a') && tpl.includes('#3d9bff'));
+});
+
+test('T33 v1.10.0：独立窗口（脱离 EDA 窗口弹出）、菜单入口修正（schematic/快捷键）与借用 EDA 接口实时联动', () => {
+	const cfg = JSON.parse(fs.readFileSync(path.join(root, 'extension.json'), 'utf-8'));
+	assert.equal(cfg.version, '1.10.0');
+	// 1) 菜单：每个页面环境都声明「解剖台」，且修复原理图环境键名（schematic，不再使用已弃用的 sch）
+	const envs = ['home', 'blank', 'schematic', 'symbol', 'pcb', 'footprint', 'pcbView', 'panel', 'panelView'];
+	for (const env of envs) {
+		assert.ok(Array.isArray(cfg.headerMenus[env]) && cfg.headerMenus[env].length, `extension.json 应声明 ${env} 顶部菜单`);
+		const fns = cfg.headerMenus[env][0].menuItems.map(m => m.registerFn);
+		assert.ok(fns.includes('openAnatomy') && fns.includes('openAnatomyDetached') && fns.includes('about'), `${env} 菜单应含 打开/独立打开/关于`);
+	}
+	assert.ok(!('sch' in cfg.headerMenus), '不再使用已弃用的 sch 键，统一用 schematic');
+	assert.ok(cfg.headerMenus.schematic[0].menuItems.some(m => m.registerFn === 'inspectSelected'), 'schematic 菜单应含「解剖当前选中的元件」');
+	// 2) 入口代码：独立窗口菜单、重新显示隐藏面板、全局快捷键 Alt+Shift+A
+	const idxTs = fs.readFileSync(path.join(root, 'src/index.ts'), 'utf8');
+	for (const kw of ['openAnatomyDetached', 'showIFrame', 'registerShortcutKey', '[\'ALT\', \'SHIFT\', \'A\']', 'pcb_anatomy_popout', '独立窗口'])
+		assert.ok(idxTs.includes(kw), `src/index.ts 应包含：${kw}`);
+	// 3) 模板：弹出按钮、独立窗口识别、借用 eda 接口、隐藏内嵌面板（不销毁）、快照兜底
+	const tpl = fs.readFileSync(path.join(root, 'src/iframe-template.html'), 'utf-8');
+	for (const kw of ['btnPopout', '__ANATOMY_POPOUT__', 'popOutDetached', 'loadPopoutSnapshot', 'pcb_anatomy_popout_snapshot', '#pcb-anatomy-popout=1', 'window.open(url, target, feat)', 'hideIFrame(\'pcb-anatomy-panel\')', 'w.eda = window.eda', '__ANATOMY_INJECT_EDA__', 'window.opener.eda', 'window.name === \'pcb_anatomy_popout\''.replace('pcb_anatomy_popout', 'pcb_anatomy_popout'), '独立窗口 · 与 EDA 实时联动', '独立窗口 · 快照（未连接 EDA）', 'Alt+Shift+A', '高级(A) → 扩展 → 解剖台'])
+		assert.ok(tpl.includes(kw), `模板应包含独立窗口支持：${kw}`);
+	// 4) 独立窗口仍复用同一套 EDA 接口（定位/高亮/读取代码不变）
+	assert.ok(tpl.includes('eda.pcb_SelectControl.doSelectPrimitives') && tpl.includes('eda.dmt_EditorControl.zoomTo'));
+});
+
+test('T34 v1.10.0：立创编号 C279569 不再把 STM32F103C8T6TR 误判成线性稳压器（79xx 误命中修复）', () => {
+	const base = { name: 'STM32F103C8T6TR', value: 'STM32F103C8T6TR', manufacturer: 'STMicroelectronics', manufacturerId: 'STM32F103C8T6TR', supplierId: 'C279569', props: { 'LCSC Part': 'C279569', 'LCSC Part Name': '主流增强型ARM Cortex-M3 MCU，具有128 KB Flash、72 MHz CPU、电机控制、USB和CAN' } };
+	const mcu = core.classifyComponent(Object.assign({ designator: 'U1' }, base));
+	assert.equal(mcu.ruleId, 'mcu', 'STM32F103C8T6TR（立创编号 C279569）应识别为主控 MCU');
+	assert.equal(mcu.catId, 'compute');
+	// 真正线性稳压器型号仍命中 LDO（含 78xx / 79xx / HT75xx / HT73xx / AMS1117）
+	for (const nm of ['AMS1117-3.3', '78L05', '79L05', 'HT7550-1', 'HT7333-A']) {
+		const r = core.classifyComponent({ designator: 'U2', name: nm, value: nm, supplierId: 'C1234', props: {} });
+		assert.equal(r.ruleId, 'ldo', `${nm} 应仍识别为线性稳压器`);
+	}
+	// 型号/属性真的写了线性稳压器（Type 字段）仍识别为 LDO
+	const typed = core.classifyComponent({ designator: 'U3', name: 'XYZ123', value: 'XYZ123', props: { Type: '线性稳压器（LDO）' } });
+	assert.equal(typed.ruleId, 'ldo');
+	// 源码：匹配串与 props 字段设计（不再把 supplierId / LCSC Part 当规则文本）
+	const src = fs.readFileSync(path.join(root, 'src/anatomy-core.js'), 'utf-8');
+	assert.ok(!src.includes('c.manufacturerId, c.supplierId, propsText'), 'haystackOf 不应包含 supplierId');
+	assert.ok(!/BRIEF_PROP_KEYS = \/\^\(LCSC Part Name\|LCSC Part\|/.test(src), 'BRIEF_PROP_KEYS 不应包含 LCSC Part 编号');
 });
