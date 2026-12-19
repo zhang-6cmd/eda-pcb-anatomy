@@ -963,6 +963,8 @@
 	}
 	// 芯片位号（U/IC）用描述关键词兜底时，不允许被“发光二极管/蜂鸣器/按键/继电器”这类非芯片类别抢走
 	var IC_KEYWORD_SKIP_IDS = { led: 1, buzzer: 1, switch: 1, relay: 1, crystal: 1 };
+	// 最近一次 findRule 的判定依据（classifyComponent / buildDiagnosis 返回给界面展示「识别依据」）
+	var lastBasis = '';
 	function keywordRuleFor(comp, isIcPref) {
 		var dh = descHayOf(comp);
 		if (!dh) return null;
@@ -970,7 +972,11 @@
 			if (!KEYWORD_RULES[i].re.test(dh)) continue;
 			if (isIcPref && IC_KEYWORD_SKIP_IDS[KEYWORD_RULES[i].id]) continue;
 			var r = ruleById(KEYWORD_RULES[i].id);
-			if (r) return r;
+			if (r) {
+				var libHayK = upper([(comp.lcscLib && comp.lcscLib.name) || '', (comp.lcscLib && comp.lcscLib.description) || ''].join(' '));
+				lastBasis = (libHayK && KEYWORD_RULES[i].re.test(libHayK)) ? ('立创元件库描述关键词兜底 → ' + r.label) : ('元件属性描述关键词兜底 → ' + r.label);
+				return r;
+			}
 		}
 		return null;
 	}
@@ -1041,6 +1047,7 @@
 		var cp = findCustomPart(comp);
 		if (cp) {
 			var ce = cp.entry;
+			lastBasis = '自定义资料（按型号命中）';
 			return {
 				id: 'custom',
 				custom: true,
@@ -1062,12 +1069,12 @@
 			var pr = PART_RULES[i];
 			if (POWER_IC_RULE_IDS[pr.id] && ((pref0 && NON_IC_PREFIX.test(pref0)) || isProtect)) continue;
 			if (isIcPref && IC_SKIP_RULE_IDS[pr.id]) continue;
-			if (pr.match.test(hay)) return pr;
+			if (pr.match.test(hay)) { lastBasis = '内置规则：' + pr.label + '（按位号/型号/立创属性关键词匹配）'; return pr; }
 		}
 		// 1) 晶振位号（Y/X/XTAL/OSC）：封装或名称里带晶振特征时归入具体“晶振/振荡器”规则（haystack 已不含 footprint，这里单独看）
 		if (/^(Y|X|XTAL|OSC)$/.test(pref0) && /CRYSTAL|XTAL|HC-?49|3225|5032|OSC/i.test(upper(comp.footprint) + ' ' + upper(comp.name) + ' ' + upper(comp.value))) {
 			var cr0 = ruleById('crystal');
-			if (cr0) return cr0;
+			if (cr0) { lastBasis = '晶振位号 + 封装/名称晶振特征'; return cr0; }
 		}
 		// 2) 常规规则没命中：芯片类位号（或没写位号）再看立创名称/描述里的功能关键词
 		if (isIcPref || !pref0) {
@@ -1079,12 +1086,13 @@
 		if (pref) {
 			for (i = 0; i < PREFIX_RULES.length; i++) {
 				var r = PREFIX_RULES[i];
-				if (r.id !== 'other-generic' && r.match.test(pref + '9')) return r;
+				if (r.id !== 'other-generic' && r.match.test(pref + '9')) { lastBasis = '位号前缀 ' + pref + ' → ' + r.label; return r; }
 			}
 		}
 		for (i = 0; i < PREFIX_RULES.length; i++) {
-			if (PREFIX_RULES[i].match.test(hay)) return PREFIX_RULES[i];
+			if (PREFIX_RULES[i].match.test(hay)) { lastBasis = '位号/属性匹配 → ' + PREFIX_RULES[i].label; return PREFIX_RULES[i]; }
 		}
+		lastBasis = '通用兜底（规则库未命中）';
 		return PREFIX_RULES[PREFIX_RULES.length - 1];
 	}
 
@@ -1102,6 +1110,7 @@
 			ruleId: rule.id,
 			partType: rule.label,
 			custom: !!rule.custom,
+			basis: lastBasis,
 		};
 	}
 
@@ -1117,12 +1126,66 @@
 		return pin.net || '—';
 	}
 
+	// 网络线索推理：按引脚所连网络名判断这个元件接的是什么总线/电源，给维修判断和 AI 讲解提供依据
+	// （尤其对规则库没认出来的通用集成电路，给出“可能是哪类芯片”的线索）
+	function inferNetHints(comp, ruleId) {
+		var pins = (comp && Array.isArray(comp.pins)) ? comp.pins : [];
+		var nets = [];
+		for (var i = 0; i < pins.length; i++) {
+			var n = upper(pins[i] && pins[i].net);
+			if (n && n !== 'NC' && nets.indexOf(n) < 0) nets.push(n);
+		}
+		var hints = [];
+		if (!nets.length) return hints;
+		var has = function (re) { for (var k = 0; k < nets.length; k++) if (re.test(nets[k])) return true; return false; };
+		var usbData = has(/USB.*(D\+|D-|DP|DM)|^D\+$|^D-$|^DP$|^DM$|^USBD[+-]$/);
+		var vbus = has(/VBUS|USB.*5V/);
+		var cc = has(/^CC[12]$|CC1|CC2/);
+		var i2c = has(/SCL/) && has(/SDA/);
+		var uart = has(/TXD|UART.*TX|(^|_)TX($|_)/) && has(/RXD|UART.*RX|(^|_)RX($|_)/);
+		var swd = has(/SWDIO|SWCLK|SWD_/);
+		var spi = (has(/MOSI/) || has(/MISO/)) && has(/SCK|SCLK/);
+		var xtal = has(/XTAL|OSCIN|OSCOUT|^XIN|^XOUT/);
+		var reset = has(/NRST|(^|_)RST($|_)|RESET/);
+		var can = has(/CANH|CANL/);
+		var hdmi = has(/TMDS|HDMI/);
+		var powerNets = [];
+		for (var q = 0; q < nets.length; q++) {
+			if (/^(VCC|VDD|VIN|VBAT|VREG|3V3|5V|12V|24V|AVDD|DVDD|PVDD|V_?SYS|VDDIO|VCCA|VCCIO|V_?BUS|VBUS)/.test(nets[q])) powerNets.push(nets[q]);
+		}
+		if (usbData) hints.push('USB 差分数据线（D+ / D−）');
+		if (vbus) hints.push('USB 电源（VBUS）');
+		if (cc) hints.push('Type-C 配置通道（CC1 / CC2）');
+		if (i2c) hints.push('I2C 总线（SCL / SDA）');
+		if (uart) hints.push('串口 UART（TX / RX）');
+		if (swd) hints.push('SWD 调试接口（SWDIO / SWCLK）');
+		if (spi) hints.push('SPI 总线（MOSI / MISO / SCK）');
+		if (xtal) hints.push('晶振 / 时钟引脚（XTAL / OSC）');
+		if (reset) hints.push('复位 / 使能引脚（RST / EN）');
+		if (can) hints.push('CAN 总线（CANH / CANL）');
+		if (hdmi) hints.push('HDMI / TMDS 差分线');
+		if (powerNets.length) hints.push('供电网络：' + powerNets.slice(0, 4).join('、'));
+		if (has(/GND|VSS/)) hints.push('接地（GND / VSS）');
+		// 通用集成电路（没匹配到具体功能规则）的网络推断
+		if (ruleId === 'ic-generic' || ruleId === 'other-generic') {
+			if (usbData && (vbus || cc)) hints.push('推理：网络上有 USB 差分线' + (cc ? '与 Type-C CC 通道' : (vbus ? '与 VBUS' : '')) + '，可能是 USB 接口 / 集线器 / 受电或桥接类芯片，建议对照数据手册确认具体功能。');
+			else if (usbData) hints.push('推理：网络上有 USB 差分数据线，可能是 USB 接口 / 桥接 / 保护类器件。');
+			else if (swd) hints.push('推理：网络上有 SWD 调试接口，可能是主控 MCU / SoC。');
+			else if (i2c) hints.push('推理：网络上有 I2C 总线（SCL / SDA），可能是传感器、EEPROM、电源管理或接口扩展类芯片。');
+			else if (xtal && reset) hints.push('推理：网络上有晶振 / 时钟与复位引脚，可能是主控 MCU 或专用控制器。');
+			else if (can) hints.push('推理：网络上有 CAN 总线，可能是 CAN 收发器或带 CAN 的控制器。');
+		}
+		return hints;
+	}
+
 	/**
 	 * 生成单个元件的完整解剖信息（作用 + 辅助判断 + 常见故障 + 引脚）
 	 */
 	function buildDiagnosis(comp) {
 		comp = comp || {};
 		var rule = findRule(comp);
+		var basis0 = lastBasis;
+		var netHints = inferNetHints(comp, rule.id);
 		var cat = CAT_MAP[rule.cat] || CAT_MAP.other;
 		var rawPins = Array.isArray(comp.pins) ? comp.pins : [];
 		var pins = [];
@@ -1161,6 +1224,8 @@
 		if (!lcscName && libName) lcscName = libName;
 		if (libDesc && lcscDesc === libDesc) lcscDesc = '';
 		var lcscUrl = /^C\d+$/i.test(sup) ? ('https://www.lcsc.com/product-detail/' + sup.toUpperCase() + '.html') : '';
+		var dsUrl = String(propField(comp.props, 'Datasheet') || (lib && lib.datasheet) || '').trim();
+		if (!/^https?:\/\//i.test(dsUrl)) dsUrl = '';
 
 		return {
 			id: comp.id || '',
@@ -1177,6 +1242,9 @@
 			lcscLibName: libName,
 			lcscLibDescription: libDesc,
 			lcscUrl: lcscUrl,
+			datasheetUrl: dsUrl,
+			basis: basis0,
+			netHints: netHints,
 			custom: !!rule.custom,
 			layer: comp.layer,
 			layerText: (comp.layer === 2 || /back|bottom/i.test(layer)) ? '底层' : '顶层',
@@ -1237,6 +1305,9 @@
 		var lines = [];
 		lines.push('【' + diag.designator + '】' + (diag.name || '') + ' · ' + diag.partType + '（' + diag.catLabel + '）');
 		lines.push('作用：' + diag.purpose);
+		if (diag.basis) lines.push('识别依据：' + diag.basis);
+		if (diag.netHints && diag.netHints.length) lines.push('网络线索：' + diag.netHints.join('；'));
+		if (diag.datasheetUrl) lines.push('数据手册：' + diag.datasheetUrl);
 		if (diag.checks && diag.checks.length) {
 			lines.push('辅助判断：');
 			for (var i = 0; i < diag.checks.length; i++) lines.push('  ' + (i + 1) + '. ' + diag.checks[i]);
@@ -1837,6 +1908,9 @@
 			L.push('### ' + (d.designator || '(无位号)') + ' · ' + (d.name || '无型号') + '（' + d.catLabel + ' · ' + d.partType + '）' + (flagged ? '　⚠ 异常' : ''));
 			L.push('');
 			L.push('- 作用：' + cutText(d.purpose, 160));
+			if (d.basis) L.push('- 识别依据：' + d.basis);
+			if (d.netHints && d.netHints.length) L.push('- 网络线索：' + d.netHints.join('；'));
+			if (d.datasheetUrl) L.push('- 数据手册：' + d.datasheetUrl);
 			L.push('- 进度：' + doneList.length + ' / ' + d.checks.length + ' 步已测');
 			if (d.checks.length) {
 				var stepMap = mapStepsToPins(d);

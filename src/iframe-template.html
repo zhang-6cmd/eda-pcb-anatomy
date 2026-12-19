@@ -213,6 +213,23 @@
 		table.pins td.role { color: var(--warn); }
 		.disclaimer { color: var(--dim); font-size: 11px; margin-top: 12px; border-top: 1px solid var(--line); padding-top: 8px; }
 
+		/* 识别依据 / 网络线索 / 数据手册 / AI 讲解 */
+		.basis-line { color: var(--dim); font-size: 11px; margin-top: 5px; line-height: 1.5; }
+		.basis-line b { color: var(--accent); font-weight: 400; }
+		.net-hints { margin: 4px 0 2px; padding: 0; list-style: none; }
+		.net-hints li { color: #cfe8ff; font-size: 11px; line-height: 1.6; padding-left: 12px; position: relative; }
+		.net-hints li::before { content: "›"; position: absolute; left: 2px; color: var(--accent); }
+		.ds-box, .ai-box { margin-top: 8px; border: 1px solid rgba(56, 242, 255, 0.16); border-radius: 6px; padding: 8px 10px; background: rgba(4, 16, 30, 0.6); font-size: 11px; }
+		.ds-box .t, .ai-box .t { color: var(--accent); letter-spacing: 1px; margin-bottom: 4px; display: flex; align-items: center; gap: 6px; }
+		.ds-box .url { color: var(--dim); word-break: break-all; font-size: 10px; line-height: 1.5; }
+		.ds-box .acts, .ai-box .acts { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 5px; }
+		.ds-box textarea { width: 100%; box-sizing: border-box; min-height: 46px; resize: vertical; margin-top: 6px; padding: 5px 7px; border: 1px solid var(--line); border-radius: 4px; background: rgba(4, 12, 24, .75); color: var(--text); font-family: inherit; font-size: 11px; line-height: 1.5; }
+		.ds-box textarea:focus { outline: none; border-color: var(--accent); }
+		.ai-box .ans { color: #d7ecff; white-space: pre-wrap; word-break: break-word; line-height: 1.65; margin-top: 5px; }
+		.ai-box .meta { color: var(--dim); font-size: 10px; margin-top: 4px; }
+		.ai-box .err { color: #ffb3bd; line-height: 1.6; margin-top: 4px; word-break: break-word; }
+		.ai-busy { color: var(--warn); }
+		.search-count { color: var(--dim); font-size: 10px; padding: 2px 2px 4px; }
 		/* 底部状态条 */
 		.foot { flex: 0 0 auto; display: flex; align-items: center; gap: 14px; padding: 4px 14px; border-top: 1px solid var(--line); color: var(--dim); font-size: 11px; white-space: nowrap; overflow: hidden; }
 		.foot .ok { color: var(--ok); }
@@ -330,7 +347,7 @@
 					<button class="tab on" id="tabParts" data-tab="parts" title="按类别浏览当前 PCB 全部元件">元件列表</button>
 					<button class="tab" id="tabPower" data-tab="power" title="自动梳理电源树与上电测量顺序">电源树</button>
 				</div>
-				<input class="search" id="search" placeholder="搜索位号 / 型号 / 网络 / 类别…" autocomplete="off" />
+				<input class="search" id="search" placeholder="搜索位号 / 型号 / 网络 / 类别 / 功能 / 立创描述…（空格分词）" autocomplete="off" />
 				<div class="legend" id="legend"></div>
 				<div class="list" id="list"></div>
 				<div class="pt-wrap" id="powerTree" style="display:none"></div>
@@ -375,6 +392,30 @@
 					<button class="btn" data-pm="cancel">取消</button>
 				</div>
 				<div class="modal-tip">保存后对所有同型号（或同立创编号）元件生效；本机保存（浏览器本地缓存 + EDA 扩展配置），重开面板不丢。自定义资料优先于内置规则，删除后恢复内置规则。</div>
+			</div>
+		</div>
+
+		<!-- AI 设置：本机 Ollama / DeepSeek / 任意 OpenAI 兼容接口（API Key 只存本机） -->
+		<div class="modal-mask" id="aiModalMask">
+			<div class="modal" id="aiModal">
+				<h3>AI 讲解设置</h3>
+				<div class="sub">解剖台会把当前元件的位号、型号、立创库描述、引脚与网络、诊断要点和数据手册信息一起发给 AI，让它给出针对这块板、这个元件的讲解。未配置 AI 时可用「复制 AI 提示词」把同样内容复制给任意 AI 对话窗口。</div>
+				<div class="modal-row">
+					<div><label>服务类型</label><select id="aiKind"><option value="ollama">本机 Ollama（自动读取本机模型）</option><option value="openai">OpenAI 兼容接口（含 DeepSeek 等）</option></select></div>
+					<div><label>模型</label><input id="aiModel" type="text" placeholder="例如：qwen3.5:4b / deepseek-chat" /></div>
+				</div>
+				<label>接口地址（Base URL）</label>
+				<input id="aiBase" type="text" placeholder="Ollama: http://127.0.0.1:11434   OpenAI 兼容: https://api.deepseek.com/v1" />
+				<div class="modal-row">
+					<div><label>API Key（Ollama 可留空，只存本机）</label><input id="aiKey" type="password" placeholder="留空即可（本机 Ollama 不需要）" /></div>
+					<div><label>超时（毫秒）</label><input id="aiTimeout" type="number" min="5000" step="1000" placeholder="60000" /></div>
+				</div>
+				<div class="modal-actions">
+					<button class="btn" data-ai="save">保存设置</button>
+					<button class="btn" data-ai="probe">检测连接 / 列出模型</button>
+					<button class="btn" data-ai="cancel">取消</button>
+				</div>
+				<div class="modal-tip" id="aiCfgTip">提示：连接本机 Ollama 不需要 API Key；使用云端服务请填对应的 Base URL 与 API Key。需要 EDA 扩展开启「允许外部交互」或目标服务允许跨域；请求失败时解剖台仍可离线使用，并可退回「复制 AI 提示词」。</div>
 			</div>
 		</div>
 	</div>
@@ -440,6 +481,10 @@
 			rawList: null,
 			libLoading: false,
 			libLoaded: 0,
+			// AI 讲解状态（瞬时）
+			aiBusyId: '',
+			aiErr: '',
+			aiErrId: '',
 		};
 
 		// ---------------- 小工具 ----------------
@@ -644,6 +689,29 @@
 			r.note = String(text || '');
 			saveStore();
 		}
+		function dsNoteOf(c) {
+			var r = compRec(c, false);
+			return r && typeof r.dsNote === 'string' ? r.dsNote : '';
+		}
+		function setDsNote(c, text) {
+			var r = compRec(c, true);
+			if (!r) return;
+			r.dsNote = String(text || '');
+			saveStore();
+		}
+		function aiDataSig(c) {
+			var d = (c && c.diag) || {};
+			var s = [c && c.designator, c && c.name, d.ruleId, d.lcscLibDescription, d.datasheetUrl, dsNoteOf(c), (d.pins || []).length].join('|');
+			var h = 0;
+			for (var i = 0; i < s.length; i++) h = ((h << 5) - h + s.charCodeAt(i)) | 0;
+			return String(h);
+		}
+		function aiOf(c) {
+			var r = compRec(c, false);
+			if (!r || !r.ai || !r.ai.text) return null;
+			if (r.aiSig && r.aiSig !== aiDataSig(c)) return null;
+			return r.ai;
+		}
 		function setLastDesignator(c) {
 			var b = boardRec(true);
 			if (b && c) b.last = String(c.designator || '');
@@ -793,6 +861,7 @@
 				description: String((x && x.description) || '').trim(),
 				manufacturer: String(op['Manufacturer'] || '').trim(),
 				manufacturerId: String(op['Manufacturer Part'] || '').trim(),
+				datasheet: String(op['Datasheet'] || '').trim(),
 				ts: Date.now(),
 			};
 		}
@@ -870,6 +939,218 @@
 			if (!state.rawList) return;
 			if (state.libLoading) return;
 			enrichBoardFromLcscLib(state.rawList, state.boardKey, true);
+		}
+
+		// ---------------- AI 讲解（本机 Ollama / OpenAI 兼容接口；未配置也可复制提示词给任意 AI） ----------------
+		var LS_KEY_AICFG = 'pcb_anatomy_ai_cfg_v1';
+		var aiCfgCache = null;
+		function defaultAiCfg() { return { kind: 'ollama', baseUrl: 'http://127.0.0.1:11434', model: 'qwen3.5:4b', apiKey: '', timeoutMs: 60000 }; }
+		function loadAiCfg() {
+			if (aiCfgCache) return aiCfgCache;
+			var cfg = defaultAiCfg();
+			try {
+				var raw = window.localStorage.getItem(LS_KEY_AICFG);
+				if (raw) {
+					var o = JSON.parse(raw);
+					if (o && typeof o === 'object') {
+						for (var k in cfg) if (Object.prototype.hasOwnProperty.call(cfg, k) && o[k] !== undefined && o[k] !== null) cfg[k] = o[k];
+					}
+				}
+			} catch (e) {}
+			cfg.timeoutMs = Math.max(5000, parseInt(cfg.timeoutMs, 10) || 60000);
+			aiCfgCache = cfg;
+			return cfg;
+		}
+		function saveAiCfg(cfg) {
+			aiCfgCache = cfg;
+			try { window.localStorage.setItem(LS_KEY_AICFG, JSON.stringify(cfg)); } catch (e) {}
+		}
+		function openAiModal() {
+			var cfg = loadAiCfg();
+			$('aiKind').value = cfg.kind === 'openai' ? 'openai' : 'ollama';
+			$('aiBase').value = cfg.baseUrl || '';
+			$('aiModel').value = cfg.model || '';
+			$('aiKey').value = cfg.apiKey || '';
+			$('aiTimeout').value = cfg.timeoutMs || 60000;
+			$('aiCfgTip').textContent = '提示：连接本机 Ollama 不需要 API Key；使用云端服务请填 Base URL 与 API Key。EDA 内首次请求若提示权限不足，请到 扩展管理器 → PCB 解剖台 → 权限设置 开启「允许外部交互」。请求失败时解剖台仍可离线使用，并可退回「复制 AI 提示词」。';
+			$('aiModalMask').classList.add('show');
+		}
+		function closeAiModal() { $('aiModalMask').classList.remove('show'); }
+		function readAiModal() {
+			var kind = $('aiKind').value === 'openai' ? 'openai' : 'ollama';
+			var base = String($('aiBase').value || '').trim() || (kind === 'ollama' ? 'http://127.0.0.1:11434' : '');
+			var model = String($('aiModel').value || '').trim();
+			if (!model) model = kind === 'ollama' ? 'qwen3.5:4b' : '';
+			var timeoutMs = parseInt($('aiTimeout').value, 10);
+			if (!timeoutMs || timeoutMs < 5000) timeoutMs = 60000;
+			return { kind: kind, baseUrl: base, model: model, apiKey: String($('aiKey').value || '').trim(), timeoutMs: timeoutMs };
+		}
+		function saveAiModal() {
+			var cfg = readAiModal();
+			if (!cfg.baseUrl) { $('aiCfgTip').textContent = '请先填写接口地址（Base URL）。'; return; }
+			if (!cfg.model) { $('aiCfgTip').textContent = '请先填写模型名（例如 qwen3.5:4b 或 deepseek-chat）。'; return; }
+			saveAiCfg(cfg);
+			closeAiModal();
+			renderDetail();
+			setStatus('● AI 设置已保存', 'ok', (cfg.kind === 'ollama' ? 'Ollama · ' : 'OpenAI 兼容 · ') + cfg.model);
+		}
+		async function httpRequest(url, method, body, apiKey) {
+			var headers = {};
+			if (body) headers['Content-Type'] = 'application/json';
+			if (apiKey) headers['Authorization'] = 'Bearer ' + apiKey;
+			var err1 = '';
+			if (state.edaOk && window.eda && eda.sys_ClientUrl && typeof eda.sys_ClientUrl.request === 'function') {
+				try { return await eda.sys_ClientUrl.request(url, method || 'GET', body || undefined, { headers: headers }); }
+				catch (e) { err1 = String((e && e.message) || e); }
+			}
+			try { return await fetch(url, { method: method || 'GET', headers: headers, body: body || undefined }); }
+			catch (e2) {
+				var msg = String((e2 && e2.message) || e2);
+				if (err1) msg = 'EDA 外部交互失败（' + err1 + '）；直连回退也失败（' + msg + '）';
+				throw new Error(msg + ' ｜请在 扩展管理器 → PCB 解剖台 → 权限设置 开启「允许外部交互」，并确认接口地址本机可访问。');
+			}
+		}
+		function withTimeout(promise, ms, label) {
+			return new Promise(function (resolve, reject) {
+				var done = false;
+				var timer = setTimeout(function () {
+					if (done) return;
+					done = true;
+					reject(new Error((label || '请求') + '超时（超过 ' + Math.round(ms / 1000) + ' 秒未返回）。可换更小的模型、调大超时，或改用「复制 AI 提示词」。'));
+				}, ms);
+				Promise.resolve(promise).then(function (v) {
+					if (done) return; done = true; clearTimeout(timer); resolve(v);
+				}, function (e) {
+					if (done) return; done = true; clearTimeout(timer); reject(e);
+				});
+			});
+		}
+		async function probeAi() {
+			var cfg = readAiModal();
+			$('aiCfgTip').textContent = '正在检测连接…';
+			try {
+				if (cfg.kind === 'ollama') {
+					var base = cfg.baseUrl.replace(/\/+$/, '').replace(/\/v1$/, '');
+					var r = await withTimeout(httpRequest(base + '/api/tags', 'GET', null, ''), 10000, '检测连接');
+					var tx = await r.text();
+					var j = JSON.parse(tx);
+					var names = (j.models || []).map(function (m) { return m.name || m.model; }).filter(Boolean);
+					if (names.length && (!cfg.model || names.indexOf(cfg.model) < 0)) { $('aiModel').value = names[0]; }
+					$('aiCfgTip').textContent = '连接成功：本机 Ollama 可用模型：' + (names.join('、') || '（无，请先 ollama pull 一个模型）');
+				} else {
+					var base2 = cfg.baseUrl.replace(/\/+$/, '');
+					var url = /\/v\d+$/.test(base2) ? base2 + '/models' : base2 + '/v1/models';
+					var r2 = await withTimeout(httpRequest(url, 'GET', null, cfg.apiKey), 10000, '检测连接');
+					var tx2 = await r2.text();
+					var j2 = JSON.parse(tx2);
+					var ids = (j2.data || []).map(function (m) { return m.id; }).filter(Boolean);
+					if (ids.length && (!cfg.model || ids.indexOf(cfg.model) < 0)) { $('aiModel').value = ids[0]; }
+					$('aiCfgTip').textContent = '连接成功：可用模型 ' + (ids.slice(0, 8).join('、') || '（接口未列出）');
+				}
+			} catch (e) {
+				$('aiCfgTip').textContent = '检测失败：' + String((e && e.message) || e);
+			}
+		}
+		async function callAi(messages, cfg) {
+			cfg = cfg || loadAiCfg();
+			var ms = cfg.timeoutMs || 60000;
+			if (cfg.kind === 'ollama') {
+				var base = String(cfg.baseUrl || 'http://127.0.0.1:11434').replace(/\/+$/, '');
+				if (/\/v1$/.test(base)) base = base.slice(0, -3);
+				var body = JSON.stringify({ model: cfg.model || 'qwen3.5:4b', stream: false, think: false, messages: messages, options: { num_predict: 900 } });
+				var r = await withTimeout(httpRequest(base + '/api/chat', 'POST', body, ''), ms, 'AI 请求');
+				if (!r || !r.ok) { var et = ''; try { et = await r.text(); } catch (e2) {} throw new Error('AI 接口返回 HTTP ' + (r && r.status) + ' ' + String(et || '').slice(0, 200)); }
+				var tx = await r.text();
+				var j = null; try { j = JSON.parse(tx); } catch (e3) {}
+				var content = j && j.message && j.message.content ? String(j.message.content) : '';
+				if (!content) throw new Error('AI 返回为空：' + String(tx || '').slice(0, 200));
+				return content.trim();
+			}
+			var base2 = String(cfg.baseUrl || '').replace(/\/+$/, '');
+			if (!base2) throw new Error('未配置接口地址，请点「⚙ AI 设置」填写 Base URL');
+			var url2 = /\/v\d+$/.test(base2) ? (base2 + '/chat/completions') : (base2 + '/v1/chat/completions');
+			var body2 = JSON.stringify({ model: cfg.model || '', stream: false, temperature: 0.2, messages: messages });
+			var r2 = await withTimeout(httpRequest(url2, 'POST', body2, cfg.apiKey || ''), ms, 'AI 请求');
+			if (!r2 || !r2.ok) { var et2 = ''; try { et2 = await r2.text(); } catch (e4) {} throw new Error('AI 接口返回 HTTP ' + (r2 && r2.status) + ' ' + String(et2 || '').slice(0, 200)); }
+			var tx2 = await r2.text();
+			var j2 = null; try { j2 = JSON.parse(tx2); } catch (e5) {}
+			var c2 = j2 && j2.choices && j2.choices[0] && j2.choices[0].message ? String(j2.choices[0].message.content || '') : '';
+			if (!c2) throw new Error('AI 返回为空：' + String(tx2 || '').slice(0, 200));
+			return c2.trim();
+		}
+		function buildAiPrompt(c) {
+			var d = c.diag;
+			var L = [];
+			L.push('你是资深硬件维修工程师。请根据下面这块 PCB 上「' + d.designator + '」的真实数据，给出准确、可操作的讲解；优先依据数据手册与给出的参数，不确定的地方请明确标注“需查手册确认”，不要编造引脚参数。');
+			L.push('');
+			L.push('【元件信息】');
+			L.push('- 位号：' + d.designator);
+			L.push('- 型号/值：' + (d.name || c.name || '未读取到'));
+			L.push('- 厂商：' + (d.manufacturer || '未知') + (d.manufacturerId ? '（厂商型号 ' + d.manufacturerId + '）' : ''));
+			L.push('- 封装：' + (d.footprint || '未知') + (d.layerText ? '，' + d.layerText : ''));
+			L.push('- 立创编号：' + (d.supplierId || '无'));
+			if (d.lcscName) L.push('- 立创名称：' + d.lcscName);
+			if (d.lcscLibDescription) L.push('- 立创元件库数据：' + d.lcscLibDescription);
+			if (d.lcscDescription) L.push('- 元件属性描述：' + d.lcscDescription);
+			L.push('- 解剖台分类：' + d.catLabel + ' / ' + d.partType + '（识别依据：' + (d.basis || '—') + '）');
+			L.push('- 解剖台给出的作用：' + d.purpose);
+			if (d.netHints && d.netHints.length) L.push('- 网络线索：' + d.netHints.join('；'));
+			if (d.checks && d.checks.length) {
+				L.push('- 解剖台建议的判断步骤：');
+				for (var i = 0; i < d.checks.length; i++) L.push('  ' + (i + 1) + '. ' + d.checks[i]);
+			}
+			if (d.faults && d.faults.length) {
+				L.push('- 常见故障：');
+				for (var f = 0; f < d.faults.length; f++) L.push('  - ' + d.faults[f]);
+			}
+			var dsNote = dsNoteOf(c);
+			L.push('- 数据手册链接：' + (d.datasheetUrl || '未读取到链接'));
+			if (dsNote) { L.push('- 数据手册要点（用户提供，请优先参考）：'); L.push(dsNote); }
+			var note = noteOf(c);
+			if (note) L.push('- 维修笔记：' + note);
+			L.push('');
+			L.push('【引脚与网络】（脚号:网络）');
+			var pl = [];
+			for (var p = 0; p < d.pins.length && p < 80; p++) pl.push('#' + d.pins[p].number + ':' + (d.pins[p].net || 'NC'));
+			L.push(pl.join(' ') || '未读取到引脚网络');
+			L.push('');
+			L.push('【请按以下结构输出】');
+			L.push('1. 它是什么（芯片/器件类型与型号确认，点出关键依据）');
+			L.push('2. 在这块板上的作用（结合引脚网络说明它在电路里的位置与上下游）');
+			L.push('3. 关键引脚与网络解读（哪些脚是供电/地/信号/控制，上电时大致电平）');
+			L.push('4. 怎么测、怎么判断好坏（断电测法：对地阻值/二极管档参考；上电测法：电压与信号；正常范围）');
+			L.push('5. 常见故障与排查顺序');
+			L.push('6. 数据手册核对要点（单独一节：该器件的关键电气参数、引脚功能、典型应用与维修注意点；如手册数据不足请说明需查手册确认）');
+			return L.join('\n');
+		}
+		async function aiExplainFor(c) {
+			if (!c || state.aiBusyId) return;
+			var cfg = loadAiCfg();
+			state.aiBusyId = c.id; state.aiErr = ''; state.aiErrId = '';
+			renderDetail();
+			setStatus('… AI 正在讲解 ' + c.designator, 'warn', '模型 ' + (cfg.model || '未设置') + ' · 超时 ' + Math.round((cfg.timeoutMs || 60000) / 1000) + 's');
+			try {
+				var prompt = buildAiPrompt(c);
+				var text = await callAi([
+					{ role: 'system', content: '你是严谨的硬件维修与电路分析专家，回答使用简体中文，结论优先、条理清晰、不编造数据。' },
+					{ role: 'user', content: prompt },
+				], cfg);
+				var rec = compRec(c, true);
+				if (rec) {
+					rec.ai = { text: text, model: cfg.model || (cfg.kind === 'ollama' ? 'ollama' : 'ai'), ts: Date.now() };
+					rec.aiSig = aiDataSig(c);
+					saveStore();
+				}
+				state.aiErr = '';
+				setStatus('● AI 讲解完成', 'ok', c.designator + ' · ' + (cfg.model || 'AI'));
+			} catch (e) {
+				state.aiErr = String((e && e.message) ? e.message : e);
+				state.aiErrId = c.id;
+				setStatus('● AI 讲解失败', 'warn', state.aiErr.slice(0, 80));
+			} finally {
+				state.aiBusyId = '';
+				renderDetail();
+			}
 		}
 
 		// 整板导出用的进度快照：{ 位号: {steps, note} }
@@ -1058,28 +1339,83 @@
 			$('legend').innerHTML = html;
 		}
 
-		function matchQuery(c, q) {
-			if (!q) return true;
-			q = q.toLowerCase();
-			if (c.designator.toLowerCase().indexOf(q) >= 0) return true;
-			if (c.name.toLowerCase().indexOf(q) >= 0) return true;
-			if (String(c.footprint || '').toLowerCase().indexOf(q) >= 0) return true;
-			if (c.diag.partType.toLowerCase().indexOf(q) >= 0) return true;
-			if (c.cls.catLabel.toLowerCase().indexOf(q) >= 0) return true;
-			for (var i = 0; i < c.pins.length; i++) {
-				if (String(c.pins[i].net || '').toLowerCase().indexOf(q) >= 0) return true;
+		// 搜索精准化：空格分词（全部词都要命中）+ 相关度评分排序
+		// 位号精确 > 位号前缀 > 位号包含 > 型号精确 > 网络名 > 型号/厂商/立创信息包含 > 类别/作用/依据/手册描述
+		function searchTextOf(c) {
+			if (c.__stxt !== undefined) return c.__stxt;
+			var d = c.diag || {};
+			var parts = [c.designator, c.name, c.value, c.footprint, c.manufacturer, c.manufacturerId, c.supplierId,
+				c.props && (propOf(c.props, 'LCSC Part Name') + ' ' + propOf(c.props, 'Description') + ' ' + propOf(c.props, 'Type')),
+				c.lcscLib && (c.lcscLib.name + ' ' + c.lcscLib.description),
+				c.cls && (c.cls.partType + ' ' + c.cls.catLabel + ' ' + c.cls.basis),
+				d.lcscName, d.lcscLibDescription, d.lcscDescription, d.purpose, d.basis, d.datasheetUrl,
+				(d.checks || []).join(' '), (d.faults || []), (d.netHints || []).join(' ')];
+			for (var i = 0; i < (c.pins || []).length; i++) parts.push(c.pins[i] && c.pins[i].net);
+			c.__stxt = parts.filter(Boolean).join(' ').toLowerCase();
+			return c.__stxt;
+		}
+		function propOf(props, key) {
+			if (!props || typeof props !== 'object') return '';
+			var want = String(key).toLowerCase();
+			for (var k in props) {
+				if (Object.prototype.hasOwnProperty.call(props, k) && String(k).trim().toLowerCase() === want) {
+					return String(props[k] === undefined || props[k] === null ? '' : props[k]).toLowerCase();
+				}
 			}
-			return false;
+			return '';
+		}
+		function tokenScore(c, tk) {
+			var des = String(c.designator || '').toLowerCase();
+			var nm = String(c.name || '').toLowerCase();
+			if (des === tk) return 1000;
+			if (des && des.indexOf(tk) === 0) return 320;
+			if (des && des.indexOf(tk) >= 0) return 200;
+			if (nm === tk) return 160;
+			if (nm && nm.indexOf(tk) >= 0) return 90;
+			var sc = 0;
+			if (String(c.manufacturerId || '').toLowerCase().indexOf(tk) >= 0) sc += 70;
+			if (String(c.supplierId || '').toLowerCase() === tk) sc += 70;
+			if (String(c.cls && c.cls.partType || '').toLowerCase().indexOf(tk) >= 0) sc += 45;
+			if (String(c.cls && c.cls.catLabel || '').toLowerCase().indexOf(tk) >= 0) sc += 40;
+			for (var i = 0; i < (c.pins || []).length; i++) {
+				var net = String(c.pins[i] && c.pins[i].net || '').toLowerCase();
+				if (net === tk) { sc += 65; break; }
+				if (net && net.indexOf(tk) >= 0) sc += 25;
+			}
+			if (sc) return sc;
+			if (searchTextOf(c).indexOf(tk) >= 0) return 10;
+			return 0;
+		}
+		function matchQuery(c, q) {
+			if (!q) return 1;
+			var tokens = String(q).toLowerCase().split(/\s+/).filter(Boolean);
+			if (!tokens.length) return 1;
+			var total = 0;
+			for (var i = 0; i < tokens.length; i++) {
+				var sc = tokenScore(c, tokens[i]);
+				if (!sc) return 0;
+				total += sc;
+			}
+			// 整串连续命中位号/型号额外加分，方便输入 "U2" / "FE2.1" 直接排前
+			var all = String(q).toLowerCase();
+			if (String(c.designator || '').toLowerCase() === all) total += 500;
+			else if (String(c.name || '').toLowerCase().indexOf(all) >= 0) total += 30;
+			return total;
 		}
 
 		function renderList() {
 			var q = state.query.trim();
 			var groups = {};
 			var order = [];
+			var scores = {};
+			var matchCount = 0;
 			for (var i = 0; i < state.comps.length; i++) {
 				var c = state.comps[i];
 				if (state.filterCat && c.cls.catId !== state.filterCat) continue;
-				if (!matchQuery(c, q)) continue;
+				var sc = matchQuery(c, q);
+				if (!sc) continue;
+				matchCount++;
+				scores[c.id] = sc;
 				if (!groups[c.cls.catId]) { groups[c.cls.catId] = []; order.push(c.cls.catId); }
 				groups[c.cls.catId].push(c);
 			}
@@ -1093,14 +1429,17 @@
 				return ia - ib;
 			});
 			var html = '';
+			if (q) html += '<div class="search-count">关键词「' + esc(q) + '」匹配 <b style="color:#d7ecff">' + matchCount + '</b> 个元件（按相关度排序）</div>';
 			if (!order.length) {
-				html = '<div class="empty" style="padding:18px 6px">没有匹配的元件</div>';
+				html += '<div class="empty" style="padding:18px 6px">没有匹配的元件｜试试减少关键词，或用「位号 / 型号 / 网络名 / 类别 / 功能」中的词</div>';
 			}
 			for (var g = 0; g < order.length; g++) {
 				var id = order[g];
 				var cat = core.CAT_MAP[id];
 				var arr = groups[id];
 				arr.sort(function (a, b) {
+					var qa = scores[b.id] || 0, qb = scores[a.id] || 0;
+					if (q && qa !== qb) return qa - qb;
 					var na = parseInt(a.designator.replace(/\D+/g, ''), 10);
 					var nb = parseInt(b.designator.replace(/\D+/g, ''), 10);
 					if (isNaN(na)) na = 99999; if (isNaN(nb)) nb = 99999;
@@ -1202,6 +1541,39 @@
 				'</div>';
 			}
 
+			// 识别依据（规则/立创库/自定义 命中路径）
+			var basisHtml = '<div class="basis-line">识别依据：<b>' + esc(d.basis || '—') + '</b></div>';
+			// 网络线索推理
+			var netHintsHtml = '';
+			if (d.netHints && d.netHints.length) {
+				netHintsHtml = '<div class="sec"><div class="sec-title">网络线索 · 推理</div><ul class="net-hints">';
+				for (var nh = 0; nh < d.netHints.length; nh++) netHintsHtml += '<li>' + esc(d.netHints[nh]) + '</li>';
+				netHintsHtml += '</ul><div class="tips"><div>· 线索来自引脚所连网络名（D+/D-、VBUS、SCL/SDA、SWD、XTAL、RST、CAN…），用于辅助判断器件角色与接口类型。</div></div></div>';
+			}
+			// 数据手册卡（链接 + 手册要点，AI 讲解/提示词自动带入）
+			var dsUrl = d.datasheetUrl || '';
+			var dsHtml = '<div class="ds-box"><div class="t">数据手册' +
+					(dsUrl ? '<span style="color:#7ee0a3;letter-spacing:0;font-weight:400">● 已读取链接</span>' : '<span style="color:#8aa0b5;letter-spacing:0;font-weight:400">○ 未读取到链接</span>') +
+				'</div>' +
+				(dsUrl ? '<div class="url">' + esc(dsUrl) + '</div><div class="acts"><button class="mini" data-action="copyDs" title="' + esc(dsUrl) + '">复制数据手册链接</button></div>'
+					: '<div style="color:#8aa0b5;font-size:10px;line-height:1.5">该元件属性里没有 Datasheet 链接；可到立创商城页面查找，或把手册里的关键参数粘贴到下面，AI 讲解会带上。</div>') +
+				'<textarea id="dsNoteBox" placeholder="摘录数据手册关键参数：供电电压范围、引脚定义、极限值、典型应用电路、封装与耐压…（按元件自动保存；AI 讲解与「复制 AI 提示词」自动带上）">' + esc(dsNoteOf(c)) + '</textarea></div>';
+			// AI 讲解卡
+			var aiRec = aiOf(c);
+			var aiCfgNow = loadAiCfg();
+			var aiBusy = state.aiBusyId === c.id;
+			var aiHtml = '<div class="ai-box"><div class="t">AI 讲解' +
+					'<span style="color:#8aa0b5;letter-spacing:0;font-weight:400">' + esc((aiCfgNow.kind === 'ollama' ? '本机 Ollama' : 'OpenAI 兼容') + (aiCfgNow.model ? ' · ' + aiCfgNow.model : '')) + '</span></div>' +
+				'<div class="acts">' +
+					'<button class="btn" data-action="aiExplain"' + (aiBusy ? ' disabled' : '') + ' title="用已配置的 AI 接口，结合本元件数据、立创库描述、引脚网络和数据手册要点生成讲解">' + (aiBusy ? 'AI 思考中…' : '✦ AI 讲解') + '</button>' +
+					'<button class="mini" data-action="copyAiPrompt" title="把当前元件的全部信息（含立创库描述、引脚网络、数据手册链接与要点、维修笔记）整理成提示词，复制给任意 AI 对话窗口">复制 AI 提示词</button>' +
+					'<button class="mini" data-action="aiConfig" title="配置 AI 接口：本机 Ollama 或 OpenAI 兼容（DeepSeek/通义/OpenAI 等）">⚙ AI 设置</button>' +
+					(aiRec ? '<button class="mini" data-action="aiClear" title="删除这个元件已保存的 AI 回答">清空回答</button>' : '') +
+				'</div>' +
+				(aiBusy ? '<div class="ans ai-busy">AI 正在结合本元件数据与数据手册要点思考…（首次调用本机模型可能要先加载模型，请稍候）</div>' : '') +
+				(state.aiErr && state.aiErrId === c.id ? '<div class="err">' + esc(state.aiErr) + '</div>' : '') +
+				(aiRec && aiRec.text ? '<div class="ans">' + esc(aiRec.text) + '</div><div class="meta">' + esc((aiRec.model || 'AI') + (aiRec.ts ? ' · ' + new Date(aiRec.ts).toLocaleString() : '') + ' · 已按元件保存；数据变化后会自动失效需重新生成') + '</div>' : '') +
+			'</div>';
 			el.innerHTML =
 				netHtml +
 				'<div class="d-head">' +
@@ -1214,6 +1586,7 @@
 						(isFlagged(c) ? '<span class="badge" style="background:#3a2a10;border-color:#ffb020;color:#ffcf7a">⚠ 已测异常</span>' : '') +
 					'</div>' +
 					'<div class="kv">' + kv + '</div>' +
+					basisHtml +
 					'<div class="d-actions">' +
 						'<button class="btn" data-action="locate"' + (state.edaOk ? (state.previewMode ? ' title="切到 PCB 编辑页并选中、缩放到该元件"' : '') : ' disabled title="离线预览不可定位"') + '>在 PCB 中定位</button>' +
 						'<button class="btn flagbtn' + (isFlagged(c) ? ' on' : '') + '" data-action="flag" title="' + esc(isFlagged(c) ? '取消「已测异常」标记' : '标记为「已测异常」（测了确认有问题），导出报告时置顶列出') + '">' + (isFlagged(c) ? '⚠ 已标异常' : '⚠ 标异常') + '</button>' +
@@ -1222,6 +1595,8 @@
 					'</div>' +
 				'</div>' +
 				'<div class="sec"><div class="sec-title">它的作用</div><p>' + esc(d.purpose) + '</p>' + notes + lcscHtml + '</div>' +
+				netHintsHtml +
+				'<div class="sec"><div class="sec-title">数据手册与 AI 讲解<span class="sec-tools"><span style="color:#7f9db9;font-size:10px">AI 可结合手册要点讲解</span></span></div>' + dsHtml + aiHtml + '</div>' +
 				'<div class="sec"><div class="sec-title">辅助判断 · 怎么测' +
 					'<span class="sec-tools"><span style="color:#7f9db9;font-size:10px">已测 ' + doneCount + '/' + d.checks.length + '</span>' +
 					'<button class="mini' + (state.stepMarkers ? ' on' : '') + '" data-action="toggleMarkers" title="' + esc(state.edaOk ? '把步骤编号标注到 EDA 画布（只读叠加，不改板）；切换元件自动清除' : '离线预览：在中间板图上显示步骤编号，在嘉立创EDA中会标注到真实画布') + '">' + (state.stepMarkers ? '● 画布标注已开' : '画布标注') + '</button></span></div>' +
@@ -1978,6 +2353,11 @@
 			state.query = e.target.value || '';
 			renderList();
 		});
+		$('search').addEventListener('keydown', function (e) {
+			if (e.key !== 'Enter') return;
+			var first = document.querySelector('#list .item');
+			if (first) { var fid = first.getAttribute('data-id'); if (fid && state.byId[fid]) { e.preventDefault(); select(fid, { locate: state.edaOk && !state.previewMode }); } }
+		});
 		$('detail').addEventListener('click', function (e) {
 			var t = e.target;
 			if (!t || !t.closest) return;
@@ -2006,6 +2386,17 @@
 			if (act === 'editPart') { openPartModal(c); return; }
 			if (act === 'openLcsc') { copyLcscUrl(c); return; }
 			if (act === 'refreshLcsc') { refreshBoardLcscLib(); return; }
+			if (act === 'copyDs') { copyDsUrl(c); return; }
+			if (act === 'aiExplain') { aiExplainFor(c); return; }
+			if (act === 'copyAiPrompt') { copyPromptOf(c); return; }
+			if (act === 'aiConfig') { openAiModal(); return; }
+			if (act === 'aiClear') {
+				var recAI = compRec(c, true);
+				if (recAI) { delete recAI.ai; delete recAI.aiSig; saveStore(); }
+				renderDetail();
+				setStatus('已清空 ' + c.designator + ' 的 AI 回答', 'ok', '需要时可重新点「✦ AI 讲解」生成');
+				return;
+			}
 			if (act === 'locate') locate(c);
 			if (act === 'flag') {
 				var nowOn = toggleFlag(c);
@@ -2052,9 +2443,11 @@
 		// 维修笔记：输入即保存（localStorage 同步 + EDA 配置防抖），不打断输入不重渲染
 		$('detail').addEventListener('input', function (e) {
 			var t = e.target;
-			if (!t || !t.id || t.id !== 'memoBox') return;
+			if (!t || !t.id) return;
 			var c = state.selectedId ? state.byId[state.selectedId] : null;
-			if (c) setNote(c, t.value);
+			if (!c) return;
+			if (t.id === 'memoBox') setNote(c, t.value);
+			else if (t.id === 'dsNoteBox') setDsNote(c, t.value);
 		});
 		function fallbackCopy(text) {
 			try {
@@ -2070,6 +2463,24 @@
 			if (navigator.clipboard && navigator.clipboard.writeText) {
 				navigator.clipboard.writeText(url).then(done, function () { fallbackCopy(url); done(); });
 			} else { fallbackCopy(url); done(); }
+		}
+		function copyTextWithStatus(text, okTitle, okSub) {
+			var done = function () { setStatus(okTitle, 'ok', okSub); };
+			if (navigator.clipboard && navigator.clipboard.writeText) {
+				navigator.clipboard.writeText(text).then(done, function () { fallbackCopy(text); done(); });
+			} else { fallbackCopy(text); done(); }
+		}
+		function copyDsUrl(c) {
+			if (!c || !c.diag || !c.diag.datasheetUrl) {
+				setStatus('未读取到数据手册链接', 'warn', '可在「数据手册」框里粘贴手册要点，AI 讲解同样会带上');
+				return;
+			}
+			copyTextWithStatus(c.diag.datasheetUrl, '● 已复制数据手册链接', c.designator + ' · 粘贴到浏览器打开');
+		}
+		function copyPromptOf(c) {
+			if (!c) return;
+			var text = buildAiPrompt(c);
+			copyTextWithStatus(text, '● 已复制 ' + c.designator + ' 的 AI 提示词', '含立创库描述、引脚网络、数据手册链接与要点（' + text.length + ' 字）· 粘贴给任意 AI 对话窗口即可');
 		}
 		// 自定义元件资料弹窗
 		function openPartModal(c) {
@@ -2161,6 +2572,33 @@
 			$('partModal').addEventListener('keydown', function (e) {
 				if (e.key === 'Escape') closePartModal();
 				if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) savePartModal();
+			});
+		})();
+		(function bindAiModal() {
+			var mask = $('aiModalMask');
+			if (!mask) return;
+			mask.addEventListener('click', function (e) { if (e.target === mask) closeAiModal(); });
+			$('aiModal').addEventListener('click', function (e) {
+				var t = e.target && e.target.closest ? e.target.closest('[data-ai]') : null;
+				if (!t) return;
+				var act = t.getAttribute('data-ai');
+				if (act === 'save') saveAiModal();
+				else if (act === 'probe') probeAi();
+				else if (act === 'cancel') closeAiModal();
+			});
+			$('aiModal').addEventListener('keydown', function (e) {
+				if (e.key === 'Escape') closeAiModal();
+				if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) saveAiModal();
+			});
+			$('aiKind').addEventListener('change', function () {
+				var isOll = $('aiKind').value === 'ollama';
+				if (isOll) {
+					if (!$('aiBase').value || /deepseek|openai|dashscope|siliconflow|moonshot/i.test($('aiBase').value)) $('aiBase').value = 'http://127.0.0.1:11434';
+					if (!$('aiModel').value || $('aiModel').value === 'deepseek-chat') $('aiModel').value = 'qwen3.5:4b';
+				} else {
+					if (!/deepseek|openai|dashscope|siliconflow|moonshot/i.test($('aiBase').value)) $('aiBase').value = 'https://api.deepseek.com/v1';
+					if (!$('aiModel').value || $('aiModel').value === 'qwen3.5:4b') $('aiModel').value = 'deepseek-chat';
+				}
 			});
 		})();
 		$('btnFit').addEventListener('click', function () { fitView(); draw(); });

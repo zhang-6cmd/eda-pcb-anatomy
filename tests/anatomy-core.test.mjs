@@ -762,3 +762,60 @@ test('T24 v1.1.9：立创元件库在线数据（lcscLib）参与识别与展示
 		assert.ok(tpl.includes(kw), `模板应包含 ${kw}`);
 	}
 });
+
+test('T25 v1.2.0：识别依据 / 网络线索推理 / 数据手册链接 / 搜索与 AI 接入', () => {
+	// 1) 识别依据 basis：内置规则 / 立创库描述兜底 / 位号前缀
+	const mcu = core.buildDiagnosis({ designator: 'U1', name: 'STM32F103C8T6' });
+	assert.ok(/内置规则/.test(mcu.basis), `已知型号应标明内置规则命中，实际：${mcu.basis}`);
+	const libHit = core.buildDiagnosis({ designator: 'U98', name: 'XYZ-1', lcscLib: { description: '类型:高侧开关;通道数:1', datasheet: 'https://example.com/a.pdf' } });
+	assert.ok(/立创元件库描述关键词兜底/.test(libHit.basis), `立创库兜底应写明来源，实际：${libHit.basis}`);
+	const prefHit = core.buildDiagnosis({ designator: 'U97', name: 'XYZ-UNKNOWN-77', props: { Description: '其它' } });
+	assert.ok(/位号前缀|兜底/.test(prefHit.basis), `未知型号应给出位号前缀或兜底依据，实际：${prefHit.basis}`);
+
+	// 2) 网络线索推理 netHints
+	const swd = core.buildDiagnosis({
+		designator: 'U1',
+		name: 'STM32F103C8T6',
+		pins: [
+			{ number: 1, net: 'SWDIO' },
+			{ number: 2, net: 'SWCLK' },
+			{ number: 3, net: 'NRST' },
+			{ number: 4, net: 'XTAL_IN' },
+			{ number: 5, net: 'VDD_3V3' },
+			{ number: 6, net: 'GND' },
+		],
+	});
+	const joined = swd.netHints.join(' | ');
+	assert.ok(/SWD 调试接口/.test(joined), `应识别 SWD：${joined}`);
+	assert.ok(/晶振/.test(joined) && /复位/.test(joined), `应识别晶振与复位：${joined}`);
+	assert.ok(/供电网络：VDD_3V3/.test(joined) && /接地/.test(joined), `应列出供电与接地：${joined}`);
+	const usb = core.buildDiagnosis({
+		designator: 'U77',
+		name: 'FOO',
+		props: { Description: '未知器件' },
+		pins: [{ number: 1, net: 'USB_DP' }, { number: 2, net: 'USB_DM' }, { number: 3, net: 'VBUS' }, { number: 4, net: 'CC1' }, { number: 5, net: 'GND' }],
+	});
+	const uj = usb.netHints.join(' | ');
+	assert.ok(/USB 差分数据线/.test(uj) && /VBUS/.test(uj) && /CC1 \/ CC2/.test(uj), `应识别 USB/Type-C 线索：${uj}`);
+	assert.ok(/推理：/.test(uj), `通用 IC 应附带网络推理结论：${uj}`);
+
+	// 3) 数据手册链接 datasheetUrl：属性优先，立创库兜底，非法链接丢弃
+	const ds1 = core.buildDiagnosis({ designator: 'U98', name: 'XYZ-1', props: { Datasheet: 'https://example.com/ds.pdf' }, lcscLib: { description: '类型:高侧开关', datasheet: 'https://example.com/a.pdf' } });
+	assert.equal(ds1.datasheetUrl, 'https://example.com/ds.pdf');
+	const ds2 = core.buildDiagnosis({ designator: 'U98', name: 'XYZ-1', lcscLib: { description: '类型:高侧开关', datasheet: 'https://example.com/a.pdf' } });
+	assert.equal(ds2.datasheetUrl, 'https://example.com/a.pdf');
+	const ds3 = core.buildDiagnosis({ designator: 'R1', name: '10K', props: { Datasheet: 'not-a-url' } });
+	assert.equal(ds3.datasheetUrl, '');
+
+	// 4) 复制摘要 / 报告带上识别依据、网络线索、数据手册链接
+	const sum = core.formatSummary(swd);
+	assert.ok(sum.includes('识别依据：') && sum.includes('网络线索：'), '摘要应包含识别依据与网络线索');
+	const md = core.buildReport([{ id: 'u1', designator: 'U1', name: 'STM32F103C8T6', pins: [{ number: 1, net: 'SWDIO' }, { number: 5, net: 'VDD_3V3' }], props: { Datasheet: 'https://example.com/ds.pdf' } }], { boardName: 'T', mode: 'full' });
+	assert.ok(md.includes('识别依据：') && md.includes('数据手册：https://example.com/ds.pdf'), '全量报告应包含识别依据与数据手册链接');
+
+	// 5) 模板已接入：精准搜索 / 数据手册卡 / AI 配置与讲解
+	const tpl = fs.readFileSync(new URL('../src/iframe-template.html', import.meta.url), 'utf8');
+	for (const kw of ['tokenScore', 'search-count', 'basis-line', 'net-hints', 'dsNoteBox', 'datasheetUrl', 'pcb_anatomy_ai_cfg_v1', 'buildAiPrompt', 'callAi', 'aiExplainFor', 'probeAi', 'bindAiModal', 'aiExplain', 'copyAiPrompt']) {
+		assert.ok(tpl.includes(kw), `模板应包含 ${kw}`);
+	}
+});
