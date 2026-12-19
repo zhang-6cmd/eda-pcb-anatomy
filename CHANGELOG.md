@@ -1,3 +1,14 @@
+## 1.9.0（2026-12-19）
+
+原理图图页也能用解剖台：同网络相连的元件之间用直线连接（青绿色），不再局限于 PCB 页：
+
+- **新增原理图顶部菜单**：`extension.json` 新增 `sch` 菜单（打开 PCB 解剖台 / 解剖当前选中的元件 / 关于），分类加 `Schematic`；`src/index.ts` 的 `inspectSelected` 识别 `EDMT_EditorDocumentType.SCHEMATIC_PAGE(1)`，改用 `sch_SelectControl.getAllSelectedPrimitives_PrimitiveId` + `sch_PrimitiveComponent.get` 取选中位号。
+- **读取原理图器件与网络**：iframe 内新增 `isSchematicDoc` / `docTypeLabel('原理图')` / `loadSchematicData` / `collectSchematicFromEda`：`sch_PrimitiveComponent.getAll(undefined,false)` 读当前图页元件（过滤 `#` 开头的伪位号），`getAllPinsByPrimitiveId`/`getAllPins` 读引脚坐标；`sch_Netlist.getNetlist('Protel2')` 优先、`sch_ManufactureData.getNetlistFile(...,'Protel2')` 备选解析网表（逐行块解析，兼容网络名里带括号），`core.netlistPinNet` 按位号+脚号匹配（大小写、前导 0 容错）；网表拿不到时 `sch_PrimitiveWire.getAll()` + `core.inferNetsFromWires` 按导线端点/T 接几何连通关系兜底。
+- **元件之间直线连接**：新增核心 `core.buildSchematicRouting(components)`：每个网络每颗元件取一个代表引脚，按最小生成树（Prim）生成直线段（`kind:'line'`, `layer:'sch'`, `w:8`），`layerKindOf('sch')==='sch'`；三元件同网络 2 段、单颗元件不画线；`routeConnections` 新增 `schCount` 计数。模板绘制新增青绿色普通 `#2ee6a6` / 高亮 `#00ffb0`（同色外发光 + 加粗，不发白），图例「直连 · 相连 N 个元件 · M 段直线 · 点线高亮整条网络」，浮层显示「整条连线 N 段 · 连接 N+1 个节点」，状态栏显示「已选中整条连线」；右栏走线卡片改为「原理图连线（按网络直连元件）」。
+- **原理图交互与安全隔离**：定位改用 `sch_SelectControl.clearSelected/doSelectPrimitives` + `zoomTo`；选中轮询改读 `sch_SelectControl` 并按文档类型分发；网络高亮改用 `sch_SelectControl.doCrossProbeSelect([], [], [net], true, false)`；步骤编号只叠在中间原理图、不写 EDA 画布；坐标栏标注 `（10mil/格）`、详情显示「页面：原理图页」、底部提示与标签切换为原理图文案；不调用任何 `pcb_*` 专用接口。
+- **测试与验证**：新增 T32（网表解析、引脚匹配、MST 直线连接、sch 层归一化、导线兜底推断、sch 菜单与模板关键词），`npm test` 32/32 通过；`npx eslint` 0 错误、`npx tsc --noEmit` 0 错误、模板 3 段脚本 `node --check` 通过；无头浏览器 + 模拟 sch API 端到端验证：读取 3 个元件/3 个网络、4 段青绿色直线（2370 像素）、点 U1 后调用 clear/sel/zoom、右栏显示「在原理图中定位」、0 JS 异常；PCB 离线演示页旧交互回归（信息框拖动 1164>1117、夹取、点空白隐藏）通过。
+- 构建产物 `build/dist/pcb-anatomy_v1.9.0.eext`（同一版本号在 EDA 里重复导入不会刷新，装新版请确认版本号为 1.9.0）。
+
 # 更新记录
 
 ## 1.8.0（2026-12-19）

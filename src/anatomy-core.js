@@ -2016,6 +2016,8 @@
 		var t = String(layer === undefined || layer === null ? '' : layer).trim().toUpperCase();
 		if (t === '1' || t === 'TOP' || t === 'TOP_LAYER' || t === 'TOPLAYER') return 'top';
 		if (t === '2' || t === 'BOTTOM' || t === 'BOTTOM_LAYER' || t === 'BOTTOMLAYER') return 'bottom';
+		// 原理图页：没有铜层/走线，按网表把相连元件用直线连接
+		if (t === 'SCH' || t === 'SCH_LINK' || t === 'LINK' || t === 'SCHEMATIC') return 'sch';
 		return 'inner';
 	}
 
@@ -2078,7 +2080,7 @@
 		var res = {
 			selectedId: selectedId ? String(selectedId) : '',
 			nets: [], netSet: {}, connected: [], pinCount: 0,
-			trackCount: 0, topCount: 0, bottomCount: 0, innerCount: 0, viaCount: 0,
+			trackCount: 0, topCount: 0, bottomCount: 0, innerCount: 0, schCount: 0, viaCount: 0,
 			totalTracks: idx.tracks.length, totalVias: idx.vias.length,
 		};
 		if (!sel) return res;
@@ -2111,6 +2113,7 @@
 			for (j = 0; j < arr.length; j++) {
 				if (arr[j].lk === 'top') res.topCount++;
 				else if (arr[j].lk === 'bottom') res.bottomCount++;
+				else if (arr[j].lk === 'sch') res.schCount++;
 				else res.innerCount++;
 			}
 			res.viaCount += (idx.viaByNet[tn] || []).length;
@@ -2118,8 +2121,238 @@
 		return res;
 	}
 
+	// ---------------- 原理图页：网表解析 + 按网络用直线连接元件 ----------------
+	// Protel2 网表格式（嘉立创EDA SCH_Netlist.getNetlist / getNetlistFile 均可导出）：
+	// (
+	// GND
+	// R2-2 0603WAF1002T5E-2 Input
+	// C1-2 CC0603KRX7R9BB104-2 Passive
+	// )
+	function parseProtelNetlist(text) {
+		var out = { nets: [], map: {}, pinNet: {} };
+		if (!text || typeof text !== 'string') return out;
+		var rawLines = text.split(/\r?\n/);
+		var inBlock = false;
+		var net = '';
+		var curMembers = [];
+		function flushBlock() {
+			if (!net) return;
+			if (!out.map[net]) { out.map[net] = []; out.nets.push(net); }
+			for (var m = 0; m < curMembers.length; m++) {
+				out.map[net].push(curMembers[m]);
+				var key0 = curMembers[m].designator + '|' + curMembers[m].pinNumber;
+				if (!out.pinNet[key0]) out.pinNet[key0] = net;
+			}
+		}
+		for (var i = 0; i < rawLines.length; i++) {
+			var ln = String(rawLines[i] || '').trim();
+			if (!ln) continue;
+			if (!inBlock) {
+				if (ln.charAt(0) === '(') {
+					inBlock = true;
+					net = '';
+					curMembers = [];
+					var rest0 = ln.replace(/^\(+/, '').trim();
+					if (rest0 && rest0 !== ')') net = rest0;
+				}
+				continue;
+			}
+			if (ln.charAt(0) === ')') { inBlock = false; flushBlock(); continue; }
+			if (!net) { net = ln.replace(/\s+/g, ' ').trim(); continue; }
+			var tok = ln.split(/\s+/)[0];
+			var cut = tok.lastIndexOf('-');
+			if (cut <= 0 || cut >= tok.length - 1) continue;
+			var des = tok.slice(0, cut).trim().toUpperCase();
+			var pin = tok.slice(cut + 1).trim();
+			if (!des || !pin) continue;
+			curMembers.push({ designator: des, pinNumber: pin });
+		}
+		if (inBlock) flushBlock();
+		return out;
+	}
+
+	function netlistPinNet(parsed, designator, pinNumber) {
+		if (!parsed || !parsed.pinNet) return '';
+		var des = String(designator || '').trim().toUpperCase();
+		var pin = String(pinNumber === undefined || pinNumber === null ? '' : pinNumber).trim();
+		if (!des || !pin) return '';
+		var k = des + '|' + pin;
+		if (parsed.pinNet[k]) return String(parsed.pinNet[k]);
+		// 位号/引脚号偶有大小写或前导 0 差异：U1-01 与 U1-1 视为同一脚
+		if (/^\d+$/.test(pin)) {
+			var n = pin.replace(/^0+(?=\d)/, '');
+			if (parsed.pinNet[des + '|' + n]) return String(parsed.pinNet[des + '|' + n]);
+		}
+		return '';
+	}
+
+	// 导线段归一化：[x1,y1,x2,y2,...] 或 [[x1,y1,x2,y2], ...] → [{x1,y1,x2,y2}, ...]
+	function flattenWireSegments(line) {
+		var segs = [];
+		if (!Array.isArray(line)) return segs;
+		if (line.length && Array.isArray(line[0])) {
+			for (var i = 0; i < line.length; i++) {
+				var seg = line[i];
+				if (!Array.isArray(seg) || seg.length < 4) continue;
+				for (var j = 0; j + 3 < seg.length; j += 2) {
+					var a1 = Number(seg[j]), b1 = Number(seg[j + 1]), a2 = Number(seg[j + 2]), b2 = Number(seg[j + 3]);
+					if (isFinite(a1) && isFinite(b1) && isFinite(a2) && isFinite(b2)) segs.push({ x1: a1, y1: b1, x2: a2, y2: b2 });
+				}
+			}
+			return segs;
+		}
+		for (var k = 0; k + 3 < line.length; k += 2) {
+			var x1 = Number(line[k]), y1 = Number(line[k + 1]), x2 = Number(line[k + 2]), y2 = Number(line[k + 3]);
+			if (isFinite(x1) && isFinite(y1) && isFinite(x2) && isFinite(y2)) segs.push({ x1: x1, y1: y1, x2: x2, y2: y2 });
+		}
+		return segs;
+	}
+
+	function distPointSeg2(px, py, ax, ay, bx, by) {
+		var vx = bx - ax, vy = by - ay, l2 = vx * vx + vy * vy;
+		if (!l2) return Math.sqrt((px - ax) * (px - ax) + (py - ay) * (py - ay));
+		var t = ((px - ax) * vx + (py - ay) * vy) / l2;
+		t = t < 0 ? 0 : (t > 1 ? 1 : t);
+		var qx = ax + vx * t, qy = ay + vy * t;
+		return Math.sqrt((px - qx) * (px - qx) + (py - qy) * (py - qy));
+	}
+
+	// 网表拿不到时的兜底：用原理图导线几何把引脚接起来（同一条导线/相连导线的引脚归同一网络）
+	function inferNetsFromWires(components, wires) {
+		var segs = [];
+		var ws = Array.isArray(wires) ? wires : [];
+		for (var i = 0; i < ws.length; i++) {
+			var w = ws[i];
+			if (!w) continue;
+			var parts = flattenWireSegments(w.line || w.lines);
+			for (var j = 0; j < parts.length; j++) {
+				var s = parts[j];
+				if (Math.abs(s.x1 - s.x2) < 1e-6 && Math.abs(s.y1 - s.y2) < 1e-6) continue;
+				segs.push({ x1: s.x1, y1: s.y1, x2: s.x2, y2: s.y2, net: String(w.net || '') });
+			}
+		}
+		if (!segs.length) return 0;
+		var n = segs.length, parent = [];
+		for (var p = 0; p < n; p++) parent.push(p);
+		function find(a) { while (parent[a] !== a) { parent[a] = parent[parent[a]]; a = parent[a]; } return a; }
+		function uni(a, b) { a = find(a); b = find(b); if (a !== b) parent[b] = a; }
+		var tol = 2.5;
+		// 端点哈希 & 粗网格：端点重合 / 端点落在另一段中部（T 接）都归并
+		var cell = 200, buckets = {};
+		function cellKey(gx, gy) { return gx + ',' + gy; }
+		for (var bi = 0; bi < n; bi++) {
+			var bs = segs[bi];
+			var gx0 = Math.floor((Math.min(bs.x1, bs.x2) - tol) / cell), gx1 = Math.floor((Math.max(bs.x1, bs.x2) + tol) / cell);
+			var gy0 = Math.floor((Math.min(bs.y1, bs.y2) - tol) / cell), gy1 = Math.floor((Math.max(bs.y1, bs.y2) + tol) / cell);
+			for (var gx = gx0; gx <= gx1; gx++) for (var gy = gy0; gy <= gy1; gy++) {
+				var ck = cellKey(gx, gy);
+				if (!buckets[ck]) buckets[ck] = [];
+				buckets[ck].push(bi);
+			}
+		}
+		for (var a = 0; a < n; a++) {
+			var sa = segs[a];
+			for (var ea = 0; ea < 2; ea++) {
+				var px = ea ? sa.x2 : sa.x1, py = ea ? sa.y2 : sa.y1;
+				var cand = buckets[cellKey(Math.floor(px / cell), Math.floor(py / cell))] || [];
+				for (var ci = 0; ci < cand.length; ci++) {
+					var b = cand[ci];
+					if (b === a) continue;
+					var sb = segs[b];
+					if (distPointSeg2(px, py, sb.x1, sb.y1, sb.x2, sb.y2) <= tol) uni(a, b);
+				}
+			}
+		}
+		var rootNet = {};
+		for (var r = 0; r < n; r++) {
+			var rt = find(r);
+			if (!rootNet[rt] && segs[r].net) rootNet[rt] = segs[r].net;
+		}
+		var seq = 0;
+		for (var r2 = 0; r2 < n; r2++) {
+			var rt2 = find(r2);
+			if (!rootNet[rt2]) rootNet[rt2] = 'N$' + (++seq);
+		}
+		var comps = Array.isArray(components) ? components : [];
+		var hit = 0;
+		for (var co = 0; co < comps.length; co++) {
+			var comp = comps[co];
+			if (!comp || !Array.isArray(comp.pins)) continue;
+			for (var pi = 0; pi < comp.pins.length; pi++) {
+				var pin = comp.pins[pi];
+				if (!pin || pin.net || typeof pin.x !== 'number' || typeof pin.y !== 'number') continue;
+				var bx = Math.floor(pin.x / cell), by = Math.floor(pin.y / cell);
+				var found = '';
+				for (var dx = -1; dx <= 1 && !found; dx++) for (var dy = -1; dy <= 1 && !found; dy++) {
+					var list = buckets[cellKey(bx + dx, by + dy)] || [];
+					for (var li = 0; li < list.length; li++) {
+						var ss = segs[list[li]];
+						if (distPointSeg2(pin.x, pin.y, ss.x1, ss.y1, ss.x2, ss.y2) <= tol) { found = rootNet[find(list[li])]; break; }
+					}
+				}
+				if (found) { pin.net = String(found); hit++; }
+			}
+		}
+		return hit;
+	}
+
+	// 原理图直线连接：每个网络里每个元件取一个代表引脚，按最小生成树画直线（元件↔元件），layer='sch'
+	function buildSchematicRouting(components) {
+		var comps = Array.isArray(components) ? components : [];
+		var byNet = {};
+		for (var i = 0; i < comps.length; i++) {
+			var c = comps[i];
+			if (!c || !Array.isArray(c.pins)) continue;
+			var cid = String(c.id !== undefined ? c.id : (c.designator || i));
+			for (var j = 0; j < c.pins.length; j++) {
+				var p = c.pins[j];
+				if (!p) continue;
+				var pinNet = String(p.net || '');
+				if (!pinNet || typeof p.x !== 'number' || typeof p.y !== 'number' || !isFinite(p.x) || !isFinite(p.y)) continue;
+				if (!byNet[pinNet]) byNet[pinNet] = [];
+				var arr = byNet[pinNet], dup = false;
+				for (var k = 0; k < arr.length; k++) if (arr[k].cid === cid) { dup = true; break; }
+				if (!dup) arr.push({ cid: cid, x: p.x, y: p.y, number: String(p.number || '') });
+			}
+		}
+		var tracks = [];
+		var netNames = Object.keys(byNet);
+		for (var ni = 0; ni < netNames.length; ni++) {
+			var netName = netNames[ni], pts = byNet[netName];
+			if (!pts || pts.length < 2) continue;
+			var used = [];
+			for (var u = 0; u < pts.length; u++) used.push(false);
+			used[0] = true;
+			for (var step = 1; step < pts.length; step++) {
+				var best = -1, bestFrom = -1, bestD = Infinity;
+				for (var a = 0; a < pts.length; a++) {
+					if (used[a]) continue;
+					for (var b = 0; b < pts.length; b++) {
+						if (!used[b]) continue;
+						var dx = pts[a].x - pts[b].x, dy = pts[a].y - pts[b].y;
+						var d = dx * dx + dy * dy;
+						if (d < bestD) { bestD = d; best = a; bestFrom = b; }
+					}
+				}
+				if (best < 0 || bestFrom < 0) break;
+				used[best] = true;
+				var pa = pts[bestFrom], pb = pts[best];
+				if (Math.abs(pa.x - pb.x) < 1e-6 && Math.abs(pa.y - pb.y) < 1e-6) continue;
+				tracks.push({
+					kind: 'line', net: netName, layer: 'sch',
+					x1: pa.x, y1: pa.y, x2: pb.x, y2: pb.y, w: 8,
+				});
+			}
+		}
+		return { tracks: tracks, vias: [] };
+	}
+
 	var API = {
 		resolvePreviewPcb: resolvePreviewPcb,
+		parseProtelNetlist: parseProtelNetlist,
+		netlistPinNet: netlistPinNet,
+		inferNetsFromWires: inferNetsFromWires,
+		buildSchematicRouting: buildSchematicRouting,
 		previewTitleCandidates: previewTitleCandidates,
 		CATEGORIES: CATEGORIES,
 		CAT_MAP: CAT_MAP,

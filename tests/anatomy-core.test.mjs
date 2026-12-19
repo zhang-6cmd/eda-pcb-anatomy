@@ -893,7 +893,7 @@ test('T27 v1.4.0：国内外主流大模型服务商全覆盖（国内 13 + 国�
 	}
 	// 版本
 	const ext = JSON.parse(fs.readFileSync(new URL('../extension.json', import.meta.url), 'utf8'));
-	assert.equal(ext.version, '1.8.0');
+	assert.equal(ext.version, '1.9.0');
 });
 
 test('T28 v1.5.0：选中元件后按实际走线连接（顶层红 / 底层蓝）并只显示相连引脚', () => {
@@ -957,13 +957,13 @@ test('T29 v1.6.0：丝印针脚名/网络名压在走线之上，走线可单独
 	assert.ok(clickBody.includes('hitTestRoute') && clickBody.includes('if (thit) { selectRoute(thit.tr); return; }'), '点击走线应优先单选走线');
 	// 版本
 	const ext = JSON.parse(fs.readFileSync(new URL('../extension.json', import.meta.url), 'utf8'));
-	assert.equal(ext.version, '1.8.0');
+	assert.equal(ext.version, '1.9.0');
 });
 
 test('T30 v1.7.0：点击走线高亮整条网络，按对应层色更亮更艳（不变白），其余走线变淡', () => {
 	const tpl = fs.readFileSync(path.join(root, 'src/iframe-template.html'), 'utf-8');
 	// 高亮色：对应层的更亮更艳同色系，不使用暖白
-	for (const kw of ['function trackHotColorOf', 'lk === \'top\' ? \'#ff2e55\'', 'lk === \'bottom\' ? \'#22b8ff\'', 'lk === \'bottom\' ? \'#22b8ff\' : \'#c06bff\'']) {
+	for (const kw of ['function trackHotColorOf', 'lk === \'top\' ? \'#ff2e55\'', 'lk === \'bottom\' ? \'#22b8ff\'', 'lk === \'sch\' ? \'#00ffb0\' : \'#c06bff\'']) {
 		assert.ok(tpl.includes(kw), `模板应包含高亮色定义 ${kw}`);
 	}
 	assert.ok(!tpl.includes('#fff6c2'), '高亮不应再画暖白芯');
@@ -980,7 +980,7 @@ test('T30 v1.7.0：点击走线高亮整条网络，按对应层色更亮更艳�
 	assert.ok(fnBody.includes('lw + 7') && fnBody.includes('lw2 + 2.8'), '整条线应加粗并带外发光');
 	// 版本
 	const ext = JSON.parse(fs.readFileSync(new URL('../extension.json', import.meta.url), 'utf8'));
-	assert.equal(ext.version, '1.8.0');
+	assert.equal(ext.version, '1.9.0');
 });
 
 test('T31 v1.8.0：走线信息框覆盖整个窗口可任意拖动，不局限在 PCB 画布内', () => {
@@ -1009,5 +1009,73 @@ test('T31 v1.8.0：走线信息框覆盖整个窗口可任意拖动，不局限�
 	assert.ok(tpl.slice(drawStart, drawEnd).includes('syncRouteTip();'), 'draw() 应同步 DOM 浮框');
 	// 版本
 	const ext = JSON.parse(fs.readFileSync(new URL('../extension.json', import.meta.url), 'utf8'));
-	assert.equal(ext.version, '1.8.0');
+	assert.equal(ext.version, '1.9.0');
+});
+
+test('T32 v1.9.0：原理图页可用——读取网表/导线，把同网络相连的元件用直线连接', () => {
+	const tpl = fs.readFileSync(path.join(root, 'src/iframe-template.html'), 'utf-8');
+	const ext = JSON.parse(fs.readFileSync(new URL('../extension.json', import.meta.url), 'utf8'));
+	assert.equal(ext.version, '1.9.0');
+	// 原理图菜单入口 + 分类
+	assert.ok(Array.isArray(ext.headerMenus.sch) && ext.headerMenus.sch.length > 0, 'extension.json 应声明 sch 顶部菜单');
+	const schMenu = ext.headerMenus.sch[0].menuItems.map(x => x.registerFn);
+	assert.ok(schMenu.includes('openAnatomy') && schMenu.includes('inspectSelected') && schMenu.includes('about'), 'sch 菜单应包含打开/解剖选中/关于');
+	assert.ok((ext.categories || []).includes('Schematic'), '分类应包含 Schematic');
+	// 图层类型：原理图直线（sch）
+	assert.equal(core.layerKindOf('sch'), 'sch');
+	assert.equal(core.layerKindOf('LINK'), 'sch');
+	assert.equal(core.layerKindOf(1), 'top');
+	// Protel2 网表解析（SCH_Netlist / getNetlistFile 导出格式）
+	const text = '(\nGND \nR2-2 0603-2 Input\nC1-2 CC-2 Passive\n)\n(\nVCC \nR2-1 0603-1 Input\nU1-8 LQFP-8 Power\nU1-9 LQFP-9 Power\n)\n(\nSIG_A\nU1-1 LQFP-1 Bidirectional\nR1-1 0603-1 Passive\n)\n(\nNet-(U1-Pad9)\nU1-4 LQFP-4 Passive\n)\n';
+	const parsed = core.parseProtelNetlist(text);
+	assert.deepEqual(parsed.nets.sort(), ['GND', 'Net-(U1-Pad9)', 'SIG_A', 'VCC'].sort());
+	assert.equal(parsed.pinNet['U1|4'], 'Net-(U1-Pad9)', '网络名里带括号也不应截断');
+	assert.equal(parsed.pinNet['R2|2'], 'GND');
+	assert.equal(parsed.pinNet['U1|8'], 'VCC');
+	assert.equal(core.netlistPinNet(parsed, 'r2', '02'), 'GND', '位号大小写/引脚前导 0 应能匹配');
+	assert.equal(core.netlistPinNet(parsed, 'U1', '1'), 'SIG_A');
+	assert.equal(core.netlistPinNet(parsed, 'U9', '1'), '');
+	// 按网络在元件之间画直线：每个网络每颗元件取一个代表引脚，生成最小生成树
+	const comps = [
+		{ id: 'u1', designator: 'U1', pins: [{ number: '8', net: 'VCC', x: 100, y: 100 }, { number: '9', net: 'VCC', x: 100, y: 120 }, { number: '1', net: 'SIG_A', x: 100, y: 140 }] },
+		{ id: 'r2', designator: 'R2', pins: [{ number: '2', net: 'GND', x: 300, y: 100 }, { number: '1', net: 'VCC', x: 300, y: 140 }] },
+		{ id: 'c1', designator: 'C1', pins: [{ number: '2', net: 'GND', x: 300, y: 220 }] },
+		{ id: 'r1', designator: 'R1', pins: [{ number: '1', net: 'SIG_A', x: 50, y: 260 }] },
+	];
+	const routing = core.buildSchematicRouting(comps);
+	assert.equal(routing.tracks.length, 3, 'VCC / GND / SIG_A 各 1 段直线');
+	for (const tr of routing.tracks) {
+		assert.equal(tr.kind, 'line');
+		assert.equal(tr.layer, 'sch');
+		const nr = core.normalizeRouting({ tracks: [tr] }).tracks[0];
+		assert.equal(nr.lk, 'sch', '原理图直线层类型应为 sch');
+	}
+	const conn = core.routeConnections(comps, routing, 'r2');
+	assert.equal(conn.connected.length, 2, 'R2 应连到 C1 和 U1');
+	assert.equal(conn.trackCount, 2);
+	assert.equal(conn.schCount, 2);
+	assert.equal(conn.topCount, 0);
+	assert.equal(conn.bottomCount, 0);
+	// 三个元件同一网络 → 最小生成树 2 段直线（元件↔元件）
+	const three = [
+		{ id: 'a', designator: 'A', pins: [{ number: '1', net: 'N', x: 0, y: 0 }] },
+		{ id: 'b', designator: 'B', pins: [{ number: '1', net: 'N', x: 100, y: 0 }] },
+		{ id: 'c', designator: 'C', pins: [{ number: '1', net: 'N', x: 200, y: 0 }] },
+	];
+	assert.equal(core.buildSchematicRouting(three).tracks.length, 2);
+	assert.equal(core.buildSchematicRouting([three[0]]).tracks.length, 0, '单颗元件不画线');
+	// 网表拿不到时用导线几何兜底推断（T 接/端点相接，兼容平铺与嵌套坐标）
+	const wcomps = [
+		{ id: 'wa', pins: [{ number: '1', net: '', x: 0, y: 0 }] },
+		{ id: 'wb', pins: [{ number: '1', net: '', x: 200, y: 0 }] },
+	];
+	const hit = core.inferNetsFromWires(wcomps, [{ line: [0, 0, 100, 0], net: '' }, { line: [[100, 0, 200, 0]], net: '' }]);
+	assert.equal(hit, 2);
+	assert.ok(wcomps[0].pins[0].net && wcomps[0].pins[0].net === wcomps[1].pins[0].net, '两段相接导线上的引脚应归同一网络');
+	// 模板接入：原理图 API、网表/导线读取、直线路由、交互定位、配色与图例
+	for (const kw of ['sch_PrimitiveComponent', 'collectSchematicFromEda', 'fetchSchematicNetlist', 'Protected'.replace('Protected', 'Protel2'), 'loadSchematicData', 'buildSchematicRouting', 'parseProtelNetlist', 'inferNetsFromWires', 'collectSchematicWires', 'isSchematicDoc', 'sch_SelectControl', 'doCrossProbeSelect', '原理图 · 直线连接', '原理图直线连接', '在原理图中定位', '原理图连线（红）'.replace('（红）', `${'（按网络直连元件）'.slice(0, 0)}（按网络直连元件）`), '#2ee6a6', '#00ffb0', '原理图连线', 'layer: \'sch\'', 'var ids;']) {
+		assert.ok(tpl.includes(kw), `模板应包含原理图支持：${kw}`);
+	}
+	// 现有 PCB 走线逻辑仍保留
+	assert.ok(tpl.includes('lk === \'top\' ? \'顶层\'') && tpl.includes('#ff4d5a') && tpl.includes('#3d9bff'));
 });
