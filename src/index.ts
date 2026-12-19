@@ -12,6 +12,21 @@ const IFRAME_PATH = '/iframe/index.html';
 const FOCUS_KEY = 'pcb_anatomy_focus';
 const POPOUT_KEY = 'pcb_anatomy_popout';
 
+function toast(msg: string, type: 'info' | 'warn' | 'error' | 'success' = 'info'): void {
+	try {
+		const tm = eda.sys_ToastMessage as unknown as { showToastMessage?: (text: string, ty?: string) => void; showMessage?: (text: string) => void };
+		if (tm && typeof tm.showToastMessage === 'function') {
+			tm.showToastMessage(msg, type);
+		}
+		else if (tm && typeof tm.showMessage === 'function') {
+			tm.showMessage(msg);
+		}
+	}
+	catch {
+		// 提示不可用时静默
+	}
+}
+
 export function activate(): void {
 	// 菜单在 extension.json 的 headerMenus 中声明（EDA 会放在「高级(A) → 扩展」或顶部栏「∨」更多里）
 	// 为了不用找菜单，再注册一个全局快捷键 Alt+Shift+A：任意页面直接打开解剖台
@@ -52,13 +67,25 @@ async function openPanel(): Promise<void> {
 
 /** 菜单：打开 PCB 解剖台 */
 export function openAnatomy(): void {
-	void openPanel();
+	toast('正在打开 PCB 解剖台…', 'info');
+	void (async () => {
+		// 先清掉可能残留的「弹出独立窗口」请求，避免普通打开被旧标记误触发弹出
+		try {
+			await eda.sys_Storage.setExtensionUserConfig(POPOUT_KEY, '');
+		}
+		catch {
+			// 忽略：清除失败不影响打开
+		}
+		await openPanel();
+	})();
 }
 
 /** 菜单：在新窗口独立打开解剖台（脱离嘉立创EDA 窗口，仍与 EDA 实时联动） */
 export async function openAnatomyDetached(): Promise<void> {
+	toast('正在打开解剖台独立窗口…', 'info');
 	try {
-		await eda.sys_Storage.setExtensionUserConfig(POPOUT_KEY, '1');
+		// 写入时间戳而非固定 '1'：iframe 只响应 20 秒内的请求，过期残留标记自动忽略并清除
+		await eda.sys_Storage.setExtensionUserConfig(POPOUT_KEY, String(Date.now()));
 	}
 	catch {
 		// 存储失败时面板仍会打开，用户可在面板右上角点「⧉ 独立窗口」
