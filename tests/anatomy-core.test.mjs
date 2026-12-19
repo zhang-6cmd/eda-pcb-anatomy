@@ -893,7 +893,7 @@ test('T27 v1.4.0：国内外主流大模型服务商全覆盖（国内 13 + 国�
 	}
 	// 版本
 	const ext = JSON.parse(fs.readFileSync(new URL('../extension.json', import.meta.url), 'utf8'));
-	assert.equal(ext.version, '1.11.0');
+	assert.equal(ext.version, '1.12.0');
 });
 
 test('T28 v1.5.0：选中元件后按实际走线连接（顶层红 / 底层蓝）并只显示相连引脚', () => {
@@ -957,7 +957,7 @@ test('T29 v1.6.0：丝印针脚名/网络名压在走线之上，走线可单独
 	assert.ok(clickBody.includes('hitTestRoute') && clickBody.includes('if (thit) { selectRoute(thit.tr); return; }'), '点击走线应优先单选走线');
 	// 版本
 	const ext = JSON.parse(fs.readFileSync(new URL('../extension.json', import.meta.url), 'utf8'));
-	assert.equal(ext.version, '1.11.0');
+	assert.equal(ext.version, '1.12.0');
 });
 
 test('T30 v1.7.0：点击走线高亮整条网络，按对应层色更亮更艳（不变白），其余走线变淡', () => {
@@ -968,7 +968,7 @@ test('T30 v1.7.0：点击走线高亮整条网络，按对应层色更亮更艳�
 	}
 	assert.ok(!tpl.includes('#fff6c2'), '高亮不应再画暖白芯');
 	// 整条网络：取同一网络全部线段，跳过普通过程后统一高亮，其余走线降透明
-	for (const kw of ['function netHighlightInfo', 'function drawSelectedNet', 'var selNet = (state.selTrack && conn.netSet[state.selTrack.net]) ? state.selTrack.net : null', 'var selTrs = selNet ? (idx.byNet[selNet] || []) : []', '(selNet && tr.net === selNet)', 'ctx.globalAlpha = selNet ? (isHover ? 0.85 : 0.3) : 1', 'drawSelectedNet(selTrs, s)', '整条线 ', '已选中整条走线', '总长 ', '点线路高亮整条线']) {
+	for (const kw of ['function netHighlightInfo', 'function drawSelectedNet', 'var selNet = (state.selTrack && conn.netSet[state.selTrack.net]) ? state.selTrack.net : null', 'var selTrs = selNet ? (idx.byNet[selNet] || []) : []', '(selNet && tr.net === selNet)', 'ctx.globalAlpha = selNet ? (isHover ? 0.85 : 0.3) : (isHover ? 1 : (0.45 + lopR * 0.5))', 'drawSelectedNet(selTrs, s)', '整条线 ', '已选中整条走线', '总长 ', '点线路高亮整条线']) {
 		assert.ok(tpl.includes(kw), `模板应包含 ${kw}`);
 	}
 	// drawSelectedNet 内：外发光 + 同色主线，不得出现白色/暖白填充
@@ -980,7 +980,7 @@ test('T30 v1.7.0：点击走线高亮整条网络，按对应层色更亮更艳�
 	assert.ok(fnBody.includes('lw + 7') && fnBody.includes('lw2 + 2.8'), '整条线应加粗并带外发光');
 	// 版本
 	const ext = JSON.parse(fs.readFileSync(new URL('../extension.json', import.meta.url), 'utf8'));
-	assert.equal(ext.version, '1.11.0');
+	assert.equal(ext.version, '1.12.0');
 });
 
 test('T31 v1.8.0：走线信息框覆盖整个窗口可任意拖动，不局限在 PCB 画布内', () => {
@@ -1009,13 +1009,13 @@ test('T31 v1.8.0：走线信息框覆盖整个窗口可任意拖动，不局限�
 	assert.ok(tpl.slice(drawStart, drawEnd).includes('syncRouteTip();'), 'draw() 应同步 DOM 浮框');
 	// 版本
 	const ext = JSON.parse(fs.readFileSync(new URL('../extension.json', import.meta.url), 'utf8'));
-	assert.equal(ext.version, '1.11.0');
+	assert.equal(ext.version, '1.12.0');
 });
 
 test('T32 v1.9.0：原理图页可用——读取网表/导线，把同网络相连的元件用直线连接', () => {
 	const tpl = fs.readFileSync(path.join(root, 'src/iframe-template.html'), 'utf-8');
 	const ext = JSON.parse(fs.readFileSync(new URL('../extension.json', import.meta.url), 'utf8'));
-	assert.equal(ext.version, '1.11.0');
+	assert.equal(ext.version, '1.12.0');
 	// 原理图菜单入口 + 分类
 	assert.ok(Array.isArray(ext.headerMenus.schematic) && ext.headerMenus.schematic.length > 0, 'extension.json 应声明 sch 顶部菜单');
 	const schMenu = ext.headerMenus.schematic[0].menuItems.map(x => x.registerFn);
@@ -1082,7 +1082,7 @@ test('T32 v1.9.0：原理图页可用——读取网表/导线，把同网络相
 
 test('T33 v1.10.0：独立窗口（脱离 EDA 窗口弹出）、菜单入口修正（schematic/快捷键）与借用 EDA 接口实时联动', () => {
 	const cfg = JSON.parse(fs.readFileSync(path.join(root, 'extension.json'), 'utf-8'));
-	assert.equal(cfg.version, '1.11.0');
+	assert.equal(cfg.version, '1.12.0');
 	// 1) 菜单：每个页面环境都声明「解剖台」，且修复原理图环境键名（schematic，不再使用已弃用的 sch）
 	const envs = ['home', 'blank', 'schematic', 'symbol', 'pcb', 'footprint', 'pcbView', 'panel', 'panelView'];
 	for (const env of envs) {
@@ -1127,14 +1127,41 @@ test('T35 v1.11.0：板图工业级 PCB 视觉重做（哑光阻焊/金属焊盘
 	const tpl = fs.readFileSync(path.join(root, 'src/iframe-template.html'), 'utf-8');
 	const ext = JSON.parse(fs.readFileSync(path.join(root, 'extension.json'), 'utf-8'));
 	const idxTs = fs.readFileSync(path.join(root, 'src/index.ts'), 'utf-8');
-	// 1) 专业 PCB 观感：深绿哑光阻焊基板 + 按封装绘制的本体/金属焊盘（不再用霓虹色圆角块填充）
-	for (const kw of ['#14382d', '#0d2a20', 'function _pkgKind', 'function _padDot', 'function _drawCompBody', '#f2dcae', '#1a1f25'])
-		assert.ok(tpl.includes(kw), `模板应包含专业 PCB 渲染要素：${kw}`);
-	assert.ok(!tpl.includes('grad.addColorStop(0, \'rgba(12, 46, 82, 0.55)\')'), '旧的霓虹板框渐变应被移除');
+	// 1) 真实元件造型：按封装绘制的本体/金属焊盘/金属引线（板框配色在 T36 中按 v1.12 要求恢复为深蓝旧板框）
+	for (const kw of ['function _pkgKind', 'function _padDot', 'function _drawCompBody', '#f2dcae', '#1a1f25'])
+		assert.ok(tpl.includes(kw), `模板应包含专业 PCB 元件渲染要素：${kw}`);
 	// 2) 顶部菜单直显字段 + 点击修复后反馈提示
 	assert.equal(ext.isShowAtHeaderMenu, true, 'extension.json 应声明 isShowAtHeaderMenu 让菜单直接出现在顶部栏');
 	assert.ok(idxTs.includes('showToastMessage') && idxTs.includes('正在打开 PCB 解剖台'), '点击菜单应有即时反馈提示');
 	// 3) 独立窗口请求带时间戳，过期残留标记自动清除，避免普通打开被旧标记误弹
 	assert.ok(idxTs.includes('Date.now()'), '独立窗口请求应写入时间戳');
 	assert.ok(tpl.includes('popFresh') && tpl.includes('20000'), '模板应只响应 20 秒内的弹出请求并清理过期标记');
+});
+
+test('T36 v1.12.0：板框恢复旧深蓝底 + 淡蓝透明底层/淡红透明表层（透明度可调）+ 过孔等线白点 + 中间层各自颜色', () => {
+	const tpl = fs.readFileSync(path.join(root, 'src/iframe-template.html'), 'utf-8');
+	const ext = JSON.parse(fs.readFileSync(new URL('../extension.json', import.meta.url), 'utf8'));
+	assert.equal(ext.version, '1.12.0');
+	// 1) 板框恢复之前的深蓝底 + 青色描边 + 100mil 点阵；v1.11 的绿色阻焊板色已移除
+	for (const kw of ['rgba(12, 46, 82, 0.55)', 'rgba(8, 30, 58, 0.38)', 'rgba(10, 40, 76, 0.5)', 'rgba(56, 242, 255, 0.85)', 'rgba(56, 242, 255, 0.12)'])
+		assert.ok(tpl.includes(kw), `模板应恢复旧板框要素：${kw}`);
+	assert.ok(!tpl.includes('#14382d') && !tpl.includes('#0d2a20'), 'v1.11 的深绿阻焊板色应已移除');
+	// 2) 透明图层：底层淡蓝、表层淡红，透明度可调且持久化
+	for (const kw of ['id="chkTopLayer"', 'id="chkBottomLayer"', 'id="layerOpacity"', 'id="layerOpacityVal"', 'function initLayerCtl', 'initLayerCtl();', 'function loadLayerPrefs', 'function saveLayerPrefs', 'LAYER_PREF_KEY', 'localStorage', 'layerOpacity:', 'showTopLayer', 'showBottomLayer', '透明图层：底层 = 淡蓝透明', 'rgba(58, 146, 255, ', 'rgba(255, 82, 82, ', 'function drawLayerCopper', 'function layerSideOf', 'opacity: state.layerOpacity'])
+		assert.ok(tpl.includes(kw), `模板应包含透明图层能力：${kw}`);
+	// 3) 过孔 = 线上等线宽白点；不再用金色圆环
+	for (const kw of ['function drawViaWhiteDot', 'ctx.fillStyle = \'#ffffff\'', 'lineWidth * 0.5', 'drawViaWhiteDot(vp.x, vp.y, vLineW', 'drawViaWhiteDot(hp.x, hp.y, hLineW'])
+		assert.ok(tpl.includes(kw), `模板应包含过孔白点绘制：${kw}`);
+	assert.ok(!tpl.includes('ctx.strokeStyle = \'#ffd166\'; ctx.stroke()') && !tpl.includes('var hc = \'#ffd166\''), '过孔不应再画金色圆环');
+	// 4) 顶层红 / 底层蓝 / 中间层每层自己的颜色
+	for (const kw of ['var INNER_PALETTE', 'var INNER_HOT_PALETTE', 'function innerLayerIdx', 'function trackColorOf(trOrLk)', 'function trackHotColorOf(trOrLk)', '\'#c06bff\', \'#ffb340\', \'#3fe08a\'', 'trackColorOf(tr)', 'trackHotColorOf(tr)', 'trackHotColorOf(tr2)', 'trackHotColorOf(tr3)'])
+		assert.ok(tpl.includes(kw), `模板应包含中间层分色能力：${kw}`);
+	assert.ok(tpl.includes('lk === \'top\' ? \'#ff4d5a\'') && tpl.includes('lk === \'bottom\' ? \'#3d9bff\''), '顶层红 / 底层蓝保持不变');
+	// drawRoutes 逐条走线取色（内层各层不同色）
+	const rs = tpl.indexOf('function drawRoutes(conn, s) {');
+	const re = tpl.indexOf('// 板图左上角图例', rs);
+	const routeBody = tpl.slice(rs, re);
+	assert.ok(routeBody.includes('var col = trackColorOf(tr);'), '走线应按每条线所属层取色');
+	// 5) 演示数据包含中间层（layer 3 / 4），用于展示各层颜色
+	assert.ok(fixture.routing.tracks.some(t => t.layer === 3) && fixture.routing.tracks.some(t => t.layer === 4), '演示数据应含中间层走线');
 });

@@ -123,17 +123,34 @@
 		/* 中栏：板图 */
 		.stage-wrap { position: relative; min-height: 0; min-width: 0; padding: 10px; display: flex; }
 		.stage {
-			position: relative; flex: 1 1 auto; min-width: 0; min-height: 0; border: 1px solid rgba(132, 152, 170, 0.24); border-radius: 8px;
+			position: relative; flex: 1 1 auto; min-width: 0; min-height: 0; border: 1px solid var(--line); border-radius: 8px;
 			background:
-				linear-gradient(rgba(255, 255, 255, 0.02) 1px, transparent 1px) 0 0 / 100% 24px,
-				linear-gradient(90deg, rgba(255, 255, 255, 0.02) 1px, transparent 1px) 0 0 / 24px 100%,
-				radial-gradient(720px 440px at 50% 44%, rgba(34, 44, 54, 0.62), rgba(6, 8, 11, 0.97) 78%);
+				linear-gradient(rgba(56, 242, 255, 0.035) 1px, transparent 1px) 0 0 / 100% 26px,
+				linear-gradient(90deg, rgba(56, 242, 255, 0.035) 1px, transparent 1px) 0 0 / 26px 100%,
+				radial-gradient(600px 360px at 50% 45%, rgba(15, 52, 92, 0.45), rgba(4, 10, 20, 0.9) 75%);
 			overflow: hidden;
 		}
+		/* 图层显示控制：表层淡红透明 / 底层淡蓝透明 + 透明度滑块 */
+		.layer-ctl {
+			position: absolute; right: 14px; top: 10px; z-index: 6;
+			display: flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: flex-end;
+			padding: 4px 10px; border-radius: 6px; font-size: 11px; line-height: 1;
+			background: rgba(4, 14, 26, 0.84); border: 1px solid rgba(56, 242, 255, 0.28); color: var(--text);
+			box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35);
+		}
+		.layer-ctl .lchk { display: inline-flex; align-items: center; gap: 5px; cursor: pointer; user-select: none; color: var(--text); white-space: nowrap; }
+		.layer-ctl .lchk input { accent-color: #7fc8ff; margin: 0; cursor: pointer; width: 12px; height: 12px; }
+		.layer-ctl .lchk i { width: 10px; height: 10px; border-radius: 2px; display: inline-block; }
+		.layer-ctl .lchk.top i { background: rgba(255, 138, 138, 0.62); border: 1px solid rgba(255, 168, 168, 0.95); }
+		.layer-ctl .lchk.bottom i { background: rgba(122, 186, 255, 0.56); border: 1px solid rgba(158, 210, 255, 0.95); }
+		.layer-ctl .lsep { width: 1px; height: 14px; background: rgba(127, 157, 185, 0.45); }
+		.layer-ctl label[for="layerOpacity"] { color: var(--dim); white-space: nowrap; }
+		.layer-ctl input[type="range"] { width: 96px; accent-color: #7fc8ff; cursor: pointer; margin: 0; }
+		.layer-ctl b { color: var(--accent); font-weight: 600; min-width: 30px; text-align: right; }
 		#board { position: absolute; inset: 0; width: 100%; height: 100%; display: block; cursor: grab; touch-action: none; transition: transform .35s ease; transform-origin: 50% 50%; }
 		#board.drag { cursor: grabbing; }
 		#board.iso { transform: perspective(1600px) rotateX(32deg) rotateZ(-11deg) scale(0.95); filter: drop-shadow(0 22px 22px rgba(0, 0, 0, 0.55)); }
-		.stage .corner { position: absolute; width: 14px; height: 14px; border-color: #5d7286; border-style: solid; opacity: .45; pointer-events: none; }
+		.stage .corner { position: absolute; width: 14px; height: 14px; border-color: var(--accent); border-style: solid; opacity: .65; pointer-events: none; }
 		.corner.tl { left: 6px; top: 6px; border-width: 1px 0 0 1px; }
 		.corner.tr { right: 6px; top: 6px; border-width: 1px 1px 0 0; }
 		.corner.bl { left: 6px; bottom: 6px; border-width: 0 0 1px 1px; }
@@ -385,7 +402,15 @@
 					<canvas id="board"></canvas>
 					<div class="coord" id="coord">—</div>
 					<div class="corner tl"></div><div class="corner tr"></div><div class="corner bl"></div><div class="corner br"></div>
-					<div class="hint" id="hint">点元件看作用与判断 · 选中即画出实际走线（顶层红/底层蓝），点线路高亮整条线（同色更亮更艳），信息框可拖到任意位置 · 右栏点网络名→高亮追踪 · 左上「电源树」看上电顺序 · 滚轮缩放/拖拽</div>
+					<div class="layer-ctl" id="layerCtl" title="图层显示：表层为淡红透明、底层为淡蓝透明；滑块为透明度，数值越大图层越透明（颜色越淡）">
+						<label class="lchk top" title="表层（淡红透明）"><input type="checkbox" id="chkTopLayer" checked><i></i>表层</label>
+						<label class="lchk bottom" title="底层（淡蓝透明）"><input type="checkbox" id="chkBottomLayer" checked><i></i>底层</label>
+						<span class="lsep"></span>
+						<label for="layerOpacity">透明度</label>
+						<input type="range" id="layerOpacity" min="5" max="95" step="1" value="50" title="拖动调节图层透明度：数值越大越透明，数值越小越明显">
+						<b id="layerOpacityVal">50%</b>
+					</div>
+					<div class="hint" id="hint">点元件看作用与判断 · 表层淡红透明 / 底层淡蓝透明（右上角可开关图层、拖滑块调透明度）· 选中即画出实际走线，点线路高亮整条线（同色更亮更艳）· 滚轮缩放/拖拽</div>
 					<div class="overlay-msg" id="overlayMsg"></div>
 				</div>
 			</section>
@@ -513,6 +538,10 @@
 			view: { scale: 1, tx: 0, ty: 0, ready: false },
 			board: { minX: -1000, maxX: 1000, minY: -1000, maxY: 1000, w: 2000, h: 2000 },
 			iso: false,
+			// 透明图层：表层(淡红) / 底层(淡蓝)，透明度由右上角滑块调节（0.05 极淡 ~ 0.95 最明显）
+			layerOpacity: 0.5,
+			showTopLayer: true,
+			showBottomLayer: true,
 			edaOk: false,
 			loading: false,
 			lastEdaSel: '',
@@ -1964,9 +1993,54 @@
 			state.connFor = state.selectedId;
 			return state.conn;
 		}
-		function trackColorOf(lk) { return lk === 'top' ? '#ff4d5a' : (lk === 'bottom' ? '#3d9bff' : (lk === 'sch' ? '#2ee6a6' : '#b07cff')); }
+		// 中间层（内层）每层自己的颜色：按 EDA 图层号/层名稳定映射到一套彼此区分明显的色相
+		var INNER_PALETTE = ['#c06bff', '#ffb340', '#3fe08a', '#ff7ad9', '#6fe3ff', '#e8e05a', '#ff9557', '#8f9bff'];
+		var INNER_HOT_PALETTE = ['#d24cff', '#ffc233', '#35f79a', '#ff4fd0', '#5cf0ff', '#f7f05e', '#ff7f3d', '#9aa6ff'];
+		function innerLayerIdx(layer) {
+			var n = Number(layer);
+			if (isFinite(n) && n >= 3) return Math.floor(n) - 3;
+			var s = String(layer === undefined || layer === null ? '' : layer).trim().toUpperCase();
+			var m = /(?:INNER|MID|LAYER|内层)[_\s-]*(\d+)/.exec(s);
+			if (m) return Math.max(0, parseInt(m[1], 10) - 1);
+			var only = /^(\d+)$/.exec(s);
+			if (only) return Math.max(0, parseInt(only[1], 10) - 3);
+			var h = 0;
+			for (var i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0;
+			return h % INNER_PALETTE.length;
+		}
+		function trackColorOf(trOrLk) {
+			var lk = typeof trOrLk === 'string' ? trOrLk : (trOrLk && trOrLk.lk);
+			if (lk === 'inner') {
+				var idx = (typeof trOrLk === 'string') ? 0 : innerLayerIdx(trOrLk.layer);
+				return INNER_PALETTE[idx % INNER_PALETTE.length];
+			}
+			return lk === 'top' ? '#ff4d5a' : (lk === 'bottom' ? '#3d9bff' : (lk === 'sch' ? '#2ee6a6' : '#c06bff'));
+		}
 		// 选中整条线时的高亮色：保持各自色相，更亮更艳（不发白）
-		function trackHotColorOf(lk) { return lk === 'top' ? '#ff2e55' : (lk === 'bottom' ? '#22b8ff' : (lk === 'sch' ? '#00ffb0' : '#c06bff')); }
+		function trackHotColorOf(trOrLk) {
+			var lk = typeof trOrLk === 'string' ? trOrLk : (trOrLk && trOrLk.lk);
+			if (lk === 'inner') {
+				var idx = (typeof trOrLk === 'string') ? 0 : innerLayerIdx(trOrLk.layer);
+				return INNER_HOT_PALETTE[idx % INNER_HOT_PALETTE.length];
+			}
+			return lk === 'top' ? '#ff2e55' : (lk === 'bottom' ? '#22b8ff' : (lk === 'sch' ? '#00ffb0' : '#c06bff'));
+		}
+		// 过孔：在线上画“等线宽”的白色圆点（直径 = 该网络走线宽度）
+		function drawViaWhiteDot(x, y, lineWidth, alpha) {
+			var r = Math.max(lineWidth * 0.5, 1.0);
+			ctx.save();
+			ctx.globalAlpha = alpha === undefined ? 1 : alpha;
+			ctx.shadowBlur = 0;
+			ctx.fillStyle = '#ffffff';
+			ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
+			ctx.restore();
+		}
+		function netTrackWidth(idx, net) {
+			var arr = (idx && idx.byNet && idx.byNet[net]) || [];
+			var w = 0;
+			for (var i = 0; i < arr.length; i++) { var tw = num(arr[i].w, 0); if (tw > w) w = tw; }
+			return w || 8;
+		}
 		function traceArcPath(c2, tr) {
 			var x1 = tr.x1, y1 = tr.y1, x2 = tr.x2, y2 = tr.y2;
 			var dx = x2 - x1, dy = y2 - y1, chord = Math.sqrt(dx * dx + dy * dy);
@@ -2066,7 +2140,17 @@
 			}
 			return best ? { tr: best, dist: bestD } : null;
 		}
-		function trackLayerText(lk) { return lk === 'top' ? '顶层' : (lk === 'bottom' ? '底层' : (lk === 'sch' ? '原理图连线' : '内层')); }
+		function trackLayerText(trOrLk) {
+			var lk = typeof trOrLk === 'string' ? trOrLk : (trOrLk && trOrLk.lk);
+			if (lk === 'inner') {
+				var l = trOrLk && typeof trOrLk === 'object' ? trOrLk.layer : '';
+				var n = Number(l);
+				if (isFinite(n) && n >= 3) return '内层 ' + (Math.floor(n) - 2);
+				var s = String(l === undefined || l === null ? '' : l).trim();
+				return s ? '内层 ' + s : '内层';
+			}
+			return lk === 'top' ? '顶层' : (lk === 'bottom' ? '底层' : (lk === 'sch' ? '原理图连线' : '内层'));
+		}
 		function trackLengthMil(tr) {
 			if (tr.kind === 'arc') {
 				var chord = Math.sqrt((tr.x2 - tr.x1) * (tr.x2 - tr.x1) + (tr.y2 - tr.y1) * (tr.y2 - tr.y1));
@@ -2090,7 +2174,7 @@
 				return (tr.net || '未命名网络') + ' · 原理图直线连接 · 点空白取消';
 			}
 			if (info.count > 1) return (tr.net || '未命名网络') + ' · 整条线 ' + info.count + ' 段 · 总长 ' + Math.round(info.len) + ' mil · 宽 ' + Math.round(num(tr.w, 0)) + ' mil';
-			return (tr.net || '未命名网络') + ' · ' + trackLayerText(tr.lk) + ' · 长 ' + Math.round(trackLengthMil(tr)) + ' mil · 宽 ' + Math.round(num(tr.w, 0)) + ' mil';
+			return (tr.net || '未命名网络') + ' · ' + trackLayerText(tr) + ' · 长 ' + Math.round(trackLengthMil(tr)) + ' mil · 宽 ' + Math.round(num(tr.w, 0)) + ' mil';
 		}
 		function trackTooltipAnchor(tr) {
 			if (tr.kind === 'arc') {
@@ -2108,7 +2192,7 @@
 			// 外发光（同色低透明，叠出“艳”的亮度）
 			for (var i = 0; i < trs.length; i++) {
 				var tr = trs[i];
-				var col = trackHotColorOf(tr.lk);
+				var col = trackHotColorOf(tr);
 				var lw = clamp((tr.w || 8) * s, 1.5, 4.2);
 				ctx.globalAlpha = 0.45; ctx.strokeStyle = col; ctx.shadowColor = col; ctx.shadowBlur = 20;
 				ctx.lineWidth = lw + 7;
@@ -2117,7 +2201,7 @@
 			// 主线：更亮更艳的同色粗线（不画白芯）
 			for (var j = 0; j < trs.length; j++) {
 				var tr2 = trs[j];
-				var col2 = trackHotColorOf(tr2.lk);
+				var col2 = trackHotColorOf(tr2);
 				var lw2 = clamp((tr2.w || 8) * s, 1.5, 4.2);
 				ctx.globalAlpha = 1; ctx.strokeStyle = col2; ctx.shadowColor = col2; ctx.shadowBlur = 12;
 				ctx.lineWidth = lw2 + 2.8;
@@ -2127,7 +2211,7 @@
 			// 端点/拐点加同色圆点，让整条线读起来连续
 			for (var k = 0; k < trs.length; k++) {
 				var tr3 = trs[k];
-				var col3 = trackHotColorOf(tr3.lk);
+				var col3 = trackHotColorOf(tr3);
 				var pts = tr3.kind === 'arc' ? traceArcPoints(tr3) : [toScreen(tr3.x1, tr3.y1), toScreen(tr3.x2, tr3.y2)];
 				var ends = [pts[0], pts[pts.length - 1]];
 				ctx.fillStyle = col3;
@@ -2150,7 +2234,7 @@
 			var el = $('routeTip');
 			if (!el) return;
 			if (!state.selTrack) { el.classList.remove('show'); return; }
-			var hc = trackHotColorOf(state.selTrack.lk);
+			var hc = trackHotColorOf(state.selTrack);
 			var txt = trackTooltipText(state.selTrack);
 			if (el.textContent !== txt) el.textContent = txt;
 			el.style.borderColor = hc;
@@ -2205,7 +2289,7 @@
 			el.addEventListener('dblclick', function (e) { e.stopPropagation(); });
 		}
 
-		// 选中元件后的实际走线：顶层红、底层蓝（内层紫），并标出过孔；支持单条走线点选高亮
+		// 选中元件后的实际走线：顶层红线 / 底层蓝线 / 中间层各用本层颜色；过孔 = 线上等线宽的白色圆点；支持单条走线点选高亮
 		function drawRoutes(conn, s) {
 			var idx = state.routeIdx || core.buildRouteIndex(state.routing);
 			var selNet = (state.selTrack && conn.netSet[state.selTrack.net]) ? state.selTrack.net : null;
@@ -2213,20 +2297,25 @@
 			ctx.save();
 			ctx.lineCap = 'round'; ctx.lineJoin = 'round';
 			var total = conn.trackCount;
+			var lopR = clamp(num(state.layerOpacity, 0.5), 0.05, 0.95);
 			var order = ['bottom', 'inner', 'sch', 'top'];
 			for (var g = 0; g < order.length; g++) {
 				var lk = order[g];
-				var col = trackColorOf(lk);
-				ctx.strokeStyle = col;
-				ctx.shadowColor = col;
+				if (lk === 'top' && !state.showTopLayer) continue;
+				if (lk === 'bottom' && !state.showBottomLayer) continue;
+				if (lk === 'sch' && !state.showTopLayer) continue;
 				for (var ni = 0; ni < conn.nets.length; ni++) {
 					var arr = idx.byNet[conn.nets[ni]] || [];
 					for (var ti = 0; ti < arr.length; ti++) {
 						var tr = arr[ti];
 						if (tr.lk !== lk || tr === state.selTrack || (selNet && tr.net === selNet)) continue;
+						// 每层用自己的颜色：顶层红 / 底层蓝 / 中间层各层各自色
+						var col = trackColorOf(tr);
+						ctx.strokeStyle = col;
+						ctx.shadowColor = col;
 						var isHover = (tr === state.hoverTrack);
 						// 选中整条线时其余走线降透明，让整条高亮线更醒目
-						ctx.globalAlpha = selNet ? (isHover ? 0.85 : 0.3) : 1;
+						ctx.globalAlpha = selNet ? (isHover ? 0.85 : 0.3) : (isHover ? 1 : (0.45 + lopR * 0.5));
 						ctx.lineWidth = clamp((tr.w || 8) * s, 1.3, 4.2) + (isHover ? 2.2 : 0);
 						ctx.shadowBlur = selNet ? 0 : (isHover ? 13 : (total <= 900 ? 6 : 0));
 						ctx.beginPath(); strokeTrackPath(ctx, tr); ctx.stroke();
@@ -2235,34 +2324,31 @@
 			}
 			ctx.globalAlpha = 1; ctx.shadowBlur = 0;
 			ctx.restore();
-			// 普通过孔（不在选中网络里的）
+			// 普通过孔：在线上画等线宽的白点（半径 = 网络线宽的一半）
 			ctx.save();
 			for (var vi = 0; vi < conn.nets.length; vi++) {
-				var varr = idx.viaByNet[conn.nets[vi]] || [];
+				var netName = conn.nets[vi];
+				var varr = idx.viaByNet[netName] || [];
+				if (!varr.length) continue;
+				if (selNet && netName === selNet) continue;
+				var vLineW = clamp(netTrackWidth(idx, netName) * s, 1.3, 4.2);
+				var vAlpha = selNet ? 0.32 : 1;
 				for (var vj = 0; vj < varr.length; vj++) {
-					if (selNet && conn.nets[vi] === selNet) continue;
 					var vp = toScreen(varr[vj].x, varr[vj].y);
-					ctx.globalAlpha = selNet ? 0.32 : 1;
-					ctx.beginPath(); ctx.arc(vp.x, vp.y, 3.2, 0, Math.PI * 2);
-					ctx.fillStyle = '#0a1a2a'; ctx.fill();
-					ctx.lineWidth = 1.6; ctx.shadowBlur = 0; ctx.strokeStyle = '#ffd166'; ctx.stroke();
+					drawViaWhiteDot(vp.x, vp.y, vLineW, vAlpha);
 				}
 			}
-			ctx.globalAlpha = 1;
 			ctx.restore();
-			// 整条选中网络：所有线段按各自层色提亮高亮 + 同色过孔
+			// 整条选中网络：所有线段按各自层色提亮高亮 + 同线宽白色过孔点
 			if (selNet && selTrs.length) {
 				drawSelectedNet(selTrs, s);
 				var hv = idx.viaByNet[selNet] || [];
 				if (hv.length) {
 					ctx.save();
+					var hLineW = clamp(netTrackWidth(idx, selNet) * s, 1.5, 4.2) + 2.8;
 					for (var hj = 0; hj < hv.length; hj++) {
 						var hp = toScreen(hv[hj].x, hv[hj].y);
-						var hc = '#ffd166';
-						ctx.beginPath(); ctx.arc(hp.x, hp.y, 3.8, 0, Math.PI * 2);
-						ctx.fillStyle = '#0a1a2a'; ctx.fill();
-						ctx.strokeStyle = hc; ctx.lineWidth = 2.4; ctx.shadowColor = hc; ctx.shadowBlur = 12; ctx.stroke();
-						ctx.beginPath(); ctx.arc(hp.x, hp.y, 1.2, 0, Math.PI * 2); ctx.fillStyle = hc; ctx.shadowBlur = 0; ctx.fill();
+						drawViaWhiteDot(hp.x, hp.y, hLineW, 1);
 					}
 					ctx.restore();
 				}
@@ -2276,9 +2362,24 @@
 			var hasRoutes = !!(state.routing && state.routing.tracks && state.routing.tracks.length);
 			var legend;
 			if (hasRoutes && state.schematicMode) legend = '相连 ' + conn.connected.length + ' 个元件 · ' + conn.trackCount + ' 段直线 · 点线高亮整条网络';
-			else if (hasRoutes) legend = '相连 ' + conn.connected.length + ' 个元件 · ' + conn.trackCount + ' 段走线 · 点线路高亮整条线';
+			else if (hasRoutes) legend = '相连 ' + conn.connected.length + ' 个元件 · ' + conn.trackCount + ' 段走线 · 过孔=白点 · 点线路高亮整条线';
 			else legend = state.schematicMode ? '未读取到原理图网络连线（仅显示同网络相连引脚）' : '未读取到板子走线（仅显示同网络相连引脚）';
-			var boxW = 20 + (hasRoutes ? (state.schematicMode ? 64 : 112) : 0) + ctx.measureText(legend).width + 10;
+			// 板上有中间层时，图例里按层各画一小段本层颜色的线（内1/内2/...）
+			var innerLegend = [];
+			if (hasRoutes && !state.schematicMode) {
+				var seenInnerL = {};
+				var allTracks = (state.routing && state.routing.tracks) || [];
+				for (var il = 0; il < allTracks.length; il++) {
+					var itr = allTracks[il];
+					if (!itr || itr.lk !== 'inner') continue;
+					var ik = String(itr.layer);
+					if (seenInnerL[ik]) continue;
+					seenInnerL[ik] = 1;
+					innerLegend.push({ col: trackColorOf(itr), text: '内' + (innerLayerIdx(itr.layer) + 1) });
+					if (innerLegend.length >= 4) break;
+				}
+			}
+			var boxW = 20 + (hasRoutes ? (state.schematicMode ? 64 : 112 + 74 + innerLegend.length * 48) : 0) + ctx.measureText(legend).width + 10;
 			var lgy = 32; // 避让左上角 DOM 坐标读数（top:8px）
 			if (state._labelRects) state._labelRects.push({ x: 12, y: lgy, w: boxW, h: 28 });
 			roundRect(ctx, 12, lgy, boxW, 28, 6);
@@ -2298,6 +2399,11 @@
 					ctx.strokeStyle = '#3d9bff'; ctx.beginPath(); ctx.moveTo(lx, ly); ctx.lineTo(lx + 16, ly); ctx.stroke();
 					ctx.fillStyle = '#b7dcff'; ctx.fillText('底层', lx + 20, ly + 0.5);
 					lx += 56;
+					for (var ilg = 0; ilg < innerLegend.length; ilg++) {
+						ctx.strokeStyle = innerLegend[ilg].col; ctx.beginPath(); ctx.moveTo(lx, ly); ctx.lineTo(lx + 16, ly); ctx.stroke();
+						ctx.fillStyle = innerLegend[ilg].col; ctx.fillText(innerLegend[ilg].text, lx + 20, ly + 0.5);
+						lx += 48;
+					}
 					ctx.fillStyle = '#d7ecff';
 				}
 			} else {
@@ -2319,61 +2425,73 @@
 			var v = state.view, s = v.scale;
 			var b = state.board;
 
-			// ── PCB 基板：哑光深绿阻焊 + 边缘倒角 + 磨砂质感（专业 EDA 观感，不用霓虹描边） ──
+			// ── 板框：恢复之前的深蓝透明板底 + 青色细描边 + 100mil 点阵 ──
 			var tl = toScreen(b.minX, b.maxY);
 			var br = toScreen(b.maxX, b.minY);
 			var bx = tl.x, by = tl.y, bw = br.x - tl.x, bh = br.y - tl.y;
+			var grad = ctx.createLinearGradient(bx, by, bx + bw, by + bh);
+			grad.addColorStop(0, 'rgba(12, 46, 82, 0.55)');
+			grad.addColorStop(0.5, 'rgba(8, 30, 58, 0.38)');
+			grad.addColorStop(1, 'rgba(10, 40, 76, 0.5)');
 			ctx.save();
-			ctx.shadowColor = 'rgba(0, 0, 0, 0.7)';
-			ctx.shadowBlur = 30; ctx.shadowOffsetY = 10;
-			roundRect(ctx, bx, by, bw, bh, 9);
-			ctx.fillStyle = '#06110d';
-			ctx.fill();
-			ctx.restore();
-			var grad = ctx.createLinearGradient(bx, by, bx + bw * 0.45, by + bh);
-			grad.addColorStop(0, '#14382d');
-			grad.addColorStop(0.42, '#0d2a20');
-			grad.addColorStop(1, '#071b15');
-			roundRect(ctx, bx, by, bw, bh, 9);
+			ctx.shadowColor = 'rgba(56, 242, 255, 0.55)';
+			ctx.shadowBlur = 22;
+			roundRect(ctx, bx, by, bw, bh, 10);
 			ctx.fillStyle = grad;
 			ctx.fill();
-			ctx.save();
-			roundRect(ctx, bx, by, bw, bh, 9);
-			ctx.clip();
-			// 斜向受光/暗部，让板面有材质而非纯色块
-			var sheen = ctx.createLinearGradient(bx, by, bx + bw, by + bh);
-			sheen.addColorStop(0, 'rgba(210, 255, 238, 0.07)');
-			sheen.addColorStop(0.32, 'rgba(255, 255, 255, 0)');
-			sheen.addColorStop(0.68, 'rgba(0, 0, 0, 0.10)');
-			sheen.addColorStop(1, 'rgba(0, 0, 0, 0.34)');
-			ctx.fillStyle = sheen;
-			ctx.fillRect(bx, by, bw, bh);
-			// 磨砂丝纹（极淡）
-			ctx.fillStyle = 'rgba(255, 255, 255, 0.022)';
-			for (var ty2 = Math.floor(by); ty2 < by + bh; ty2 += 4) ctx.fillRect(bx, ty2, bw, 1);
-			// 100mil 定位点阵（暗色参考点，不发光）
+			ctx.restore();
+			ctx.lineWidth = 1.5;
+			ctx.strokeStyle = 'rgba(56, 242, 255, 0.85)';
+			roundRect(ctx, bx, by, bw, bh, 10);
+			ctx.stroke();
+			ctx.lineWidth = 1;
+			ctx.strokeStyle = 'rgba(56, 242, 255, 0.18)';
+			roundRect(ctx, bx + 7, by + 7, bw - 14, bh - 14, 7);
+			ctx.stroke();
+			// 100mil 点阵
 			var step = 100;
 			while (step * s < 9) step *= 2;
 			if (step * s < 60) {
-				ctx.fillStyle = 'rgba(186, 214, 199, 0.09)';
+				ctx.fillStyle = 'rgba(56, 242, 255, 0.12)';
 				var gx0 = Math.ceil(b.minX / step) * step;
 				for (var gx = gx0; gx <= b.maxX; gx += step) {
 					for (var gy = Math.ceil(b.minY / step) * step; gy <= b.maxY; gy += step) {
 						var pp = toScreen(gx, gy);
-						ctx.fillRect(pp.x - 0.8, pp.y - 0.8, 1.6, 1.6);
+						ctx.fillRect(pp.x - 0.7, pp.y - 0.7, 1.4, 1.4);
 					}
 				}
 			}
-			ctx.restore();
-			// 板边：金属细线 + 内侧暗倒角
-			roundRect(ctx, bx + 0.5, by + 0.5, bw - 1, bh - 1, 9);
-			ctx.lineWidth = 1.2;
-			ctx.strokeStyle = 'rgba(196, 214, 200, 0.38)';
-			ctx.stroke();
-			roundRect(ctx, bx + 5.5, by + 5.5, bw - 11, bh - 11, 5);
-			ctx.lineWidth = 1;
-			ctx.strokeStyle = 'rgba(0, 0, 0, 0.5)';
-			ctx.stroke();
+
+			// ── 透明图层：底层 = 淡蓝透明（在下），表层 = 淡红透明（在上） ──
+			var lop = clamp(num(state.layerOpacity, 0.5), 0.05, 0.95);
+			if (state.showBottomLayer) {
+				ctx.save();
+				var bg = ctx.createLinearGradient(bx, by, bx, by + bh);
+				bg.addColorStop(0, 'rgba(58, 146, 255, ' + (lop * 0.30) + ')');
+				bg.addColorStop(0.5, 'rgba(48, 128, 244, ' + (lop * 0.20) + ')');
+				bg.addColorStop(1, 'rgba(64, 150, 255, ' + (lop * 0.28) + ')');
+				roundRect(ctx, bx + 1.5, by + 1.5, bw - 3, bh - 3, 9);
+				ctx.fillStyle = bg; ctx.fill();
+				ctx.lineWidth = 1.2;
+				ctx.strokeStyle = 'rgba(132, 200, 255, ' + (0.45 + lop * 0.45) + ')';
+				ctx.stroke();
+				ctx.restore();
+			}
+			if (state.showTopLayer) {
+				ctx.save();
+				var tg = ctx.createLinearGradient(bx, by, bx + bw, by + bh);
+				tg.addColorStop(0, 'rgba(255, 82, 82, ' + (lop * 0.22) + ')');
+				tg.addColorStop(0.45, 'rgba(255, 72, 72, ' + (lop * 0.08) + ')');
+				tg.addColorStop(1, 'rgba(255, 84, 84, ' + (lop * 0.18) + ')');
+				roundRect(ctx, bx + 4, by + 4, bw - 8, bh - 8, 7);
+				ctx.fillStyle = tg; ctx.fill();
+				ctx.lineWidth = 1.1;
+				ctx.strokeStyle = 'rgba(255, 128, 128, ' + (0.4 + lop * 0.42) + ')';
+				ctx.stroke();
+				ctx.restore();
+			}
+			// 在元件下方淡铺所有已读取的走线：表层淡红 / 底层淡蓝
+			drawLayerCopper(s);
 
 			// 元件（先画未选中，再画选中，保证选中在最上层）
 			var selected = state.selectedId ? state.byId[state.selectedId] : null;
@@ -2483,6 +2601,93 @@
 			ctx.textAlign = 'start'; ctx.textBaseline = 'alphabetic';
 			return true;
 		}
+		// ───────── 透明图层：归属判定 / 淡色平铺走线 / 右上角控制条持久化 ─────────
+		var LAYER_PREF_KEY = 'pcb_anatomy_layer_view_v1';
+		function layerSideOf(c) {
+			var l = c && c.layer;
+			if (l === 2) return 'bottom';
+			var s = String(l === undefined || l === null ? '' : l).toLowerCase();
+			if (s === '2' || s === 'bottom' || s === 'bottomlayer' || s === 'bottom_layer') return 'bottom';
+			return 'top';
+		}
+		function loadLayerPrefs() {
+			try {
+				var raw = JSON.parse(localStorage.getItem(LAYER_PREF_KEY) || 'null');
+				if (raw && typeof raw === 'object') {
+					if (typeof raw.opacity === 'number' && isFinite(raw.opacity)) state.layerOpacity = clamp(raw.opacity, 0.05, 0.95);
+					if (typeof raw.showTop === 'boolean') state.showTopLayer = raw.showTop;
+					if (typeof raw.showBottom === 'boolean') state.showBottomLayer = raw.showBottom;
+				}
+			} catch (e) {}
+		}
+		function saveLayerPrefs() {
+			try {
+				localStorage.setItem(LAYER_PREF_KEY, JSON.stringify({ opacity: state.layerOpacity, showTop: state.showTopLayer, showBottom: state.showBottomLayer }));
+			} catch (e) {}
+		}
+		function syncLayerCtl() {
+			var ct = $('chkTopLayer'), cb = $('chkBottomLayer'), sl = $('layerOpacity'), vv = $('layerOpacityVal'), box = $('layerCtl');
+			if (box) box.style.display = state.schematicMode ? 'none' : '';
+			if (ct) ct.checked = !!state.showTopLayer;
+			if (cb) cb.checked = !!state.showBottomLayer;
+			var trans = Math.round((1 - clamp(num(state.layerOpacity, 0.5), 0.05, 0.95)) * 100);
+			if (sl) sl.value = String(trans);
+			if (vv) vv.textContent = trans + '%';
+		}
+		function initLayerCtl() {
+			loadLayerPrefs();
+			var ct = $('chkTopLayer'), cb = $('chkBottomLayer'), sl = $('layerOpacity');
+			if (ct) ct.addEventListener('change', function () { state.showTopLayer = !!ct.checked; saveLayerPrefs(); syncLayerCtl(); draw(); });
+			if (cb) cb.addEventListener('change', function () { state.showBottomLayer = !!cb.checked; saveLayerPrefs(); syncLayerCtl(); draw(); });
+			if (sl) sl.addEventListener('input', function () { state.layerOpacity = clamp(1 - Number(sl.value) / 100, 0.05, 0.95); saveLayerPrefs(); syncLayerCtl(); draw(); });
+			syncLayerCtl();
+		}
+		// 未选中任何元件时，把板上的走线按图层淡色铺出来（顶层淡红 / 底层淡蓝 / 中间层各层各自颜色）
+		function drawLayerCopper(s) {
+			if (state.schematicMode) return;
+			var rt = state.routing;
+			if (!rt || !rt.tracks || !rt.tracks.length) return;
+			if (rt.tracks.length > 4000) return;
+			var lop = clamp(num(state.layerOpacity, 0.5), 0.05, 0.95);
+			ctx.save();
+			ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.shadowBlur = 0;
+			var order = ['bottom', 'inner', 'top'];
+			for (var g = 0; g < order.length; g++) {
+				var lk = order[g];
+				if (lk === 'bottom' && !state.showBottomLayer) continue;
+				if (lk === 'top' && !state.showTopLayer) continue;
+				var baseA = lk === 'bottom' ? (0.10 + lop * 0.24) : (lk === 'top' ? (0.09 + lop * 0.20) : (0.08 + lop * 0.18));
+				ctx.globalAlpha = baseA;
+				for (var i = 0; i < rt.tracks.length; i++) {
+					var tr = rt.tracks[i];
+					if (!tr || tr.lk !== lk) continue;
+					ctx.strokeStyle = trackColorOf(tr);
+					ctx.lineWidth = clamp((tr.w || 8) * s, 0.8, 1.8);
+					ctx.beginPath(); strokeTrackPath(ctx, tr); ctx.stroke();
+				}
+			}
+			// 过孔：线上的等线宽白点
+			var vias = rt.vias || [];
+			if (vias.length) {
+				var netW = {};
+				for (var k = 0; k < rt.tracks.length; k++) {
+					var tk = rt.tracks[k];
+					if (!tk || !tk.net) continue;
+					var tw = num(tk.w, 0);
+					if (!netW[tk.net] || tw > netW[tk.net]) netW[tk.net] = tw || 8;
+				}
+				var vAlpha = 0.45 + lop * 0.4;
+				for (var v = 0; v < vias.length; v++) {
+					var vv = vias[v];
+					if (!vv) continue;
+					var vw = netW[String(vv.net || '')] || 8;
+					var vp = toScreen(vv.x, vv.y);
+					drawViaWhiteDot(vp.x, vp.y, clamp(vw * s, 0.8, 1.8), vAlpha);
+				}
+			}
+			ctx.restore();
+		}
+
 		// ───────── 元件渲染：专业工业风（按封装绘制真实感本体，替代霓虹圆角块） ─────────
 		function _pkgKind(c) {
 			var fp = String(c.footprint || '').toUpperCase();
@@ -2863,6 +3068,9 @@
 			var sch = (c.layer === 'sch') || !!state.schematicMode;
 			var kind = _pkgKind(c);
 			var dimA = dimmed ? 0.35 : 1;
+			// 图层归属：底层(淡蓝透明) / 表层(淡红透明)；被关掉的层整层不画
+			var side = layerSideOf(c);
+			if (side === 'bottom' ? !state.showBottomLayer : !state.showTopLayer) return;
 
 			// 小元件在缩小视图下仍要看得清：本体按屏幕最小尺寸等比放大（中心不动，引脚保持真实坐标）
 			var vx = x, vy = y, vw = w, vh = h;
@@ -2870,6 +3078,23 @@
 				var kk = Math.min(1.9, Math.max(19 / Math.max(w, 1), 12 / Math.max(h, 1)));
 				if (kk > 1) { vw = w * kk; vh = h * kk; vx = x - (vw - w) / 2; vy = y - (vh - h) / 2; }
 			}
+
+			// 半透明图层底片：表层淡红 / 底层淡蓝（透明度由右上角滑块调节）
+			var cop = clamp(num(state.layerOpacity, 0.5), 0.05, 0.95);
+			var cPad = 4;
+			ctx.save();
+			roundRect(ctx, vx - cPad, vy - cPad, vw + cPad * 2, vh + cPad * 2, 5);
+			if (side === 'bottom') {
+				ctx.fillStyle = 'rgba(104, 178, 255, ' + (cop * (dimmed ? 0.12 : 0.26)) + ')';
+				ctx.fill();
+				ctx.strokeStyle = 'rgba(152, 212, 255, ' + (cop * (dimmed ? 0.22 : 0.82)) + ')';
+			} else {
+				ctx.fillStyle = 'rgba(255, 110, 110, ' + (cop * (dimmed ? 0.10 : 0.20)) + ')';
+				ctx.fill();
+				ctx.strokeStyle = 'rgba(255, 154, 154, ' + (cop * (dimmed ? 0.22 : 0.78)) + ')';
+			}
+			ctx.lineWidth = 1; ctx.stroke();
+			ctx.restore();
 
 			ctx.save();
 			// 选中/直连外圈：光晕 + 细环（不侵占本体）
@@ -3831,6 +4056,7 @@
 		});
 		window.addEventListener('resize', function () { resizeCanvas(); if (state.selTrack) { var pz = state.tipPos ? tipClamp(state.tipPos.x, state.tipPos.y) : null; if (pz && state.tipPos) { state.tipPos.x = pz.x; state.tipPos.y = pz.y; } } draw(); });
 		initRouteTipDrag();
+		initLayerCtl();
 		// 关闭/隐藏面板时清掉画布叠加，避免下一次打开时残留高亮和编号
 		function cleanupOnUnload() {
 			try {
