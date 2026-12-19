@@ -893,5 +893,42 @@ test('T27 v1.4.0：国内外主流大模型服务商全覆盖（国内 13 + 国�
 	}
 	// 版本
 	const ext = JSON.parse(fs.readFileSync(new URL('../extension.json', import.meta.url), 'utf8'));
-	assert.equal(ext.version, '1.4.0');
+	assert.equal(ext.version, '1.5.0');
+});
+
+test('T28 v1.5.0：选中元件后按实际走线连接（顶层红 / 底层蓝）并只显示相连引脚', () => {
+	const tpl = fs.readFileSync(path.join(root, 'src/iframe-template.html'), 'utf-8');
+	// 图层：1=顶层(红)，2=底层(蓝)
+	assert.equal(core.layerKindOf(1), 'top');
+	assert.equal(core.layerKindOf(2), 'bottom');
+	assert.equal(core.layerKindOf('TOP'), 'top');
+	assert.equal(core.layerKindOf('BOTTOM'), 'bottom');
+	assert.equal(core.layerKindOf(101), 'inner');
+	// 走线清洗：无效坐标被丢弃，net/lk 归一化
+	const nr = core.normalizeRouting({ tracks: [
+		{ kind: 'line', net: 'N1', layer: 1, x1: 0, y1: 0, x2: 10, y2: 0, w: 10 },
+		{ kind: 'arc', net: 'N1', layer: 2, x1: 10, y1: 0, x2: 20, y2: 0, angle: 90 },
+		{ kind: 'line', net: 'BAD', layer: 1, x1: 'x', y1: 0, x2: 1, y2: 1 },
+	] });
+	assert.equal(nr.tracks.length, 2);
+	assert.equal(nr.tracks[0].lk, 'top');
+	assert.equal(nr.tracks[1].lk, 'bottom');
+	assert.equal(nr.tracks[1].kind, 'arc');
+	// 离线 fixture 自带演示走线，选中 U1 后应算出相连元件与顶/底层走线
+	assert.ok(fixture.routing && fixture.routing.tracks.length > 0, 'fixture 应包含演示走线');
+	const u1 = fixture.components.find(x => x.designator === 'U1');
+	const conn = core.routeConnections(fixture.components, fixture.routing, u1.id);
+	assert.ok(conn.nets.length > 0, 'U1 应解析出网络');
+	assert.ok(conn.connected.length > 0, 'U1 应有同网络相连元件');
+	for (const cc of conn.connected) {
+		assert.notEqual(cc.id, u1.id, '相连元件不应包含自身');
+		assert.ok(cc.pins.length > 0, '相连元件应至少列出一个相连引脚');
+		for (const pin of cc.pins) assert.ok(conn.netSet[pin.net], '只应列出与选中元件同网络的引脚');
+	}
+	assert.ok(conn.trackCount > 0, '应统计到相关走线');
+	assert.ok(conn.topCount > 0 && conn.bottomCount > 0, '演示走线应同时包含顶层与底层');
+	// 模板必须实现：读走线、顶层红/底层蓝绘制、只画相连引脚
+	for (const kw of ['pcb_PrimitiveLine', 'pcb_PrimitiveArc', 'pcb_PrimitiveVia', 'collectRouting', 'drawRoutes', '#ff4d5a', '#3d9bff', '只画真正相连的脚', 'data-jump', '走线连接 · 顶层红 / 底层蓝']) {
+		assert.ok(tpl.includes(kw), `模板应包含 ${kw}`);
+	}
 });

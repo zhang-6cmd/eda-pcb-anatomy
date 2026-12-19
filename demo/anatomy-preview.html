@@ -244,6 +244,20 @@
 		.tab.on { color: #fff; background: rgba(56, 242, 255, .18); border-color: var(--accent); }
 
 		/* 网络追踪面板 */
+		.route-box { border: 1px solid var(--line2); border-radius: 6px; background: rgba(10, 34, 58, .62); padding: 8px 10px; margin-bottom: 8px; font-size: 11px; }
+		.route-legend { color: var(--dim); margin-bottom: 5px; }
+		.route-legend .sw { display: inline-block; width: 16px; height: 3px; border-radius: 2px; vertical-align: middle; margin: 0 4px 0 0; }
+		.route-legend .sw.top { background: #ff4d5a; box-shadow: 0 0 6px #ff4d5a; }
+		.route-legend .sw.bottom { background: #3d9bff; box-shadow: 0 0 6px #3d9bff; margin-left: 10px; }
+		.route-meta { color: #d7ecff; line-height: 1.7; }
+		.route-meta .r { color: #ff8a92; } .route-meta .b { color: #7fc0ff; }
+		.route-sub { color: var(--dim); margin: 6px 0 3px; }
+		.route-list { max-height: 150px; overflow: auto; }
+		.route-row { display: flex; gap: 8px; padding: 3px 5px; border-radius: 4px; cursor: pointer; align-items: baseline; }
+		.route-row:hover { background: rgba(56, 242, 255, .1); }
+		.route-row .rd { color: #ffd166; min-width: 34px; font-weight: 700; }
+		.route-row .rp { color: #b7dcff; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+		.route-empty { color: #9fb9d4; line-height: 1.6; padding: 2px 0; }
 		.net-panel { border: 1px solid var(--line2); border-radius: 6px; background: rgba(10, 34, 58, .78); padding: 8px 10px; margin-bottom: 10px; box-shadow: 0 0 14px rgba(56, 242, 255, .12); }
 		.net-head { display: flex; align-items: center; gap: 6px; }
 		.net-head .net-name { color: var(--accent); font-weight: 700; font-size: 13px; word-break: break-all; flex: 1 1 auto; }
@@ -357,7 +371,7 @@
 					<canvas id="board"></canvas>
 					<div class="coord" id="coord">—</div>
 					<div class="corner tl"></div><div class="corner tr"></div><div class="corner bl"></div><div class="corner br"></div>
-					<div class="hint" id="hint">点元件看作用与判断 · 右栏点网络名→高亮+追踪同网络 · 点测量步骤→画布标注焊盘 · 左上「电源树」看上电顺序 · 滚轮缩放/拖拽</div>
+					<div class="hint" id="hint">点元件看作用与判断 · 选中即画出实际走线（顶层红/底层蓝）并只显示相连引脚 · 右栏点网络名→高亮追踪 · 左上「电源树」看上电顺序 · 滚轮缩放/拖拽</div>
 					<div class="overlay-msg" id="overlayMsg"></div>
 				</div>
 			</section>
@@ -2432,6 +2446,116 @@
 		return null;
 	}
 
+	// ---------------- 走线连接（顶层红 / 底层蓝） ----------------
+	// EDA 图层号：1=顶层，2=底层（EPCB_LayerId.TOP / BOTTOM）；其他内层归为 inner
+	function layerKindOf(layer) {
+		if (layer === 1) return 'top';
+		if (layer === 2) return 'bottom';
+		var t = String(layer === undefined || layer === null ? '' : layer).trim().toUpperCase();
+		if (t === '1' || t === 'TOP' || t === 'TOP_LAYER' || t === 'TOPLAYER') return 'top';
+		if (t === '2' || t === 'BOTTOM' || t === 'BOTTOM_LAYER' || t === 'BOTTOMLAYER') return 'bottom';
+		return 'inner';
+	}
+
+	function normalizeRouting(routing) {
+		var out = { tracks: [], vias: [] };
+		if (!routing || typeof routing !== 'object') return out;
+		var src = Array.isArray(routing.tracks) ? routing.tracks : [];
+		for (var i = 0; i < src.length; i++) {
+			var tr = src[i];
+			if (!tr) continue;
+			var x1 = Number(tr.x1), y1 = Number(tr.y1), x2 = Number(tr.x2), y2 = Number(tr.y2);
+			if (!isFinite(x1) || !isFinite(y1) || !isFinite(x2) || !isFinite(y2)) continue;
+			out.tracks.push({
+				kind: tr.kind === 'arc' ? 'arc' : 'line',
+				net: String(tr.net || ''),
+				layer: tr.layer,
+				lk: layerKindOf(tr.layer),
+				x1: x1, y1: y1, x2: x2, y2: y2,
+				angle: Number(tr.angle) || 0,
+				w: Number(tr.w) || 0,
+			});
+		}
+		var vv = Array.isArray(routing.vias) ? routing.vias : [];
+		for (var j = 0; j < vv.length; j++) {
+			var v = vv[j];
+			if (!v) continue;
+			var vx = Number(v.x), vy = Number(v.y);
+			if (!isFinite(vx) || !isFinite(vy)) continue;
+			out.vias.push({ net: String(v.net || ''), x: vx, y: vy, layer: v.layer, lk: layerKindOf(v.layer) });
+		}
+		return out;
+	}
+
+	function buildRouteIndex(routing) {
+		var nr = normalizeRouting(routing);
+		var byNet = {}, viaByNet = {};
+		for (var i = 0; i < nr.tracks.length; i++) {
+			var tr = nr.tracks[i];
+			if (!tr.net) continue;
+			if (!byNet[tr.net]) byNet[tr.net] = [];
+			byNet[tr.net].push(tr);
+		}
+		for (var j = 0; j < nr.vias.length; j++) {
+			var v = nr.vias[j];
+			if (!v.net) continue;
+			if (!viaByNet[v.net]) viaByNet[v.net] = [];
+			viaByNet[v.net].push(v);
+		}
+		return { tracks: nr.tracks, vias: nr.vias, byNet: byNet, viaByNet: viaByNet };
+	}
+
+	// 选中元件后：哪些网络、哪些走线（顶/底）、相连的其它元件及它们真正相连的引脚
+	function routeConnections(components, routing, selectedId) {
+		var idx = buildRouteIndex(routing);
+		var comps = components || [];
+		var sel = null, i, j;
+		for (i = 0; i < comps.length; i++) {
+			if (comps[i] && String(comps[i].id) === String(selectedId)) { sel = comps[i]; break; }
+		}
+		var res = {
+			selectedId: selectedId ? String(selectedId) : '',
+			nets: [], netSet: {}, connected: [], pinCount: 0,
+			trackCount: 0, topCount: 0, bottomCount: 0, innerCount: 0, viaCount: 0,
+			totalTracks: idx.tracks.length, totalVias: idx.vias.length,
+		};
+		if (!sel) return res;
+		var pins = Array.isArray(sel.pins) ? sel.pins : [];
+		for (i = 0; i < pins.length; i++) {
+			var n = String((pins[i] && pins[i].net) || '');
+			if (n && !res.netSet[n]) { res.netSet[n] = 1; res.nets.push(n); }
+		}
+		res.pinCount = res.nets.length;
+		for (i = 0; i < comps.length; i++) {
+			var c = comps[i];
+			if (!c || String(c.id) === String(selectedId)) continue;
+			var cp = Array.isArray(c.pins) ? c.pins : [];
+			var hits = [], seen = {};
+			for (j = 0; j < cp.length; j++) {
+				var pn = cp[j] && cp[j].net ? String(cp[j].net) : '';
+				if (!pn || !res.netSet[pn]) continue;
+				var num = String((cp[j] && cp[j].number) || '');
+				var key = num + '|' + pn;
+				if (seen[key]) continue;
+				seen[key] = 1;
+				hits.push({ number: num, net: pn });
+			}
+			if (hits.length) res.connected.push({ id: String(c.id), designator: String(c.designator || ''), name: String(c.name || ''), pins: hits });
+		}
+		res.connected.sort(function (a, b) { return a.designator.localeCompare(b.designator, 'zh-CN', { numeric: true }); });
+		for (i = 0; i < res.nets.length; i++) {
+			var tn = res.nets[i], arr = idx.byNet[tn] || [];
+			res.trackCount += arr.length;
+			for (j = 0; j < arr.length; j++) {
+				if (arr[j].lk === 'top') res.topCount++;
+				else if (arr[j].lk === 'bottom') res.bottomCount++;
+				else res.innerCount++;
+			}
+			res.viaCount += (idx.viaByNet[tn] || []).length;
+		}
+		return res;
+	}
+
 	var API = {
 		resolvePreviewPcb: resolvePreviewPcb,
 		previewTitleCandidates: previewTitleCandidates,
@@ -2456,15 +2580,19 @@
 		buildReport: buildReport,
 		voltageFromNetName: voltageFromNetName,
 		voltageFromPart: voltageFromPart,
+		layerKindOf: layerKindOf,
+		normalizeRouting: normalizeRouting,
+		buildRouteIndex: buildRouteIndex,
+		routeConnections: routeConnections,
 	};
 
 	global.AnatomyCore = API;
 })(typeof globalThis !== 'undefined' ? globalThis : this);
 		// 版本号由构建脚本从 extension.json 注入（scripts/build-iframe.mjs），避免手工改漏
-		var ANATOMY_VERSION = '1.4.0';
+		var ANATOMY_VERSION = '1.5.0';
 	</script>
 	<script>
-window.__ANATOMY_DEMO__ = {"boardName":"AX-7 参考板（离线演示 · 模拟数据）","components":[{"id":"c_u1","designator":"U1","name":"STM32F103C8T6","footprint":"LQFP-48_L7.0-W7.0","layer":1,"x":-1800,"y":500,"manufacturer":"ST","manufacturerId":"STM32F103C8T6","supplierId":"C8734","pins":[{"number":"1","net":"VBAT","x":-2000,"y":780},{"number":"8","net":"VDD_3V3","x":-1600,"y":780},{"number":"23","net":"VSS","x":-2000,"y":220},{"number":"32","net":"VDD_3V3","x":-1600,"y":220},{"number":"7","net":"NRST","x":-2200,"y":600},{"number":"5","net":"XTAL_IN","x":-2200,"y":400},{"number":"6","net":"XTAL_OUT","x":-2200,"y":300},{"number":"34","net":"SWDIO","x":-1400,"y":300},{"number":"37","net":"SWCLK","x":-1400,"y":400},{"number":"30","net":"UART1_TX","x":-1400,"y":600}]},{"id":"c_u2","designator":"U2","name":"AMS1117-3.3","footprint":"SOT-223","layer":1,"x":-3950,"y":1800,"manufacturer":"AMS","supplierId":"C6186","pins":[{"number":"1","net":"GND","x":-4030,"y":1720},{"number":"2","net":"VDD_3V3","x":-3950,"y":1680},{"number":"3","net":"VCC_5V","x":-3870,"y":1720},{"number":"4","net":"VDD_3V3","x":-3950,"y":1880}]},{"id":"c_u3","designator":"U3","name":"CH340C","footprint":"SOP-16","layer":1,"x":-3900,"y":-1400,"manufacturer":"WCH","supplierId":"C84681","pins":[{"number":"1","net":"GND","x":-4080,"y":-1520},{"number":"5","net":"USB_DP","x":-4080,"y":-1280},{"number":"6","net":"USB_DM","x":-4080,"y":-1340},{"number":"7","net":"USB_DP","x":-4080,"y":-1400},{"number":"8","net":"USB_DM","x":-4080,"y":-1460},{"number":"2","net":"UART_TX","x":-3720,"y":-1280},{"number":"3","net":"UART_RX","x":-3720,"y":-1340},{"number":"16","net":"VCC_5V","x":-3720,"y":-1520}]},{"id":"c_u4","designator":"U4","name":"TJA1050","footprint":"SO-8","layer":1,"x":2300,"y":1900,"manufacturer":"NXP","supplierId":"C12078","pins":[{"number":"1","net":"CAN_TX","x":2200,"y":2000},{"number":"2","net":"GND","x":2200,"y":1960},{"number":"3","net":"VCC_5V","x":2200,"y":1920},{"number":"4","net":"CAN_RX","x":2200,"y":1800},{"number":"6","net":"CANL","x":2400,"y":1800},{"number":"7","net":"CANH","x":2400,"y":2000},{"number":"8","net":"RS","x":2400,"y":1920}]},{"id":"c_u5","designator":"U5","name":"W25Q64JVSSIQ","footprint":"SOP-8","layer":1,"x":-1500,"y":-1050,"pins":[{"number":"1","net":"SPI_CS","x":-1600,"y":-990},{"number":"2","net":"SPI_MISO","x":-1600,"y":-1030},{"number":"5","net":"SPI_MOSI","x":-1600,"y":-1130},{"number":"6","net":"SPI_CLK","x":-1600,"y":-1170},{"number":"4","net":"GND","x":-1400,"y":-990},{"number":"8","net":"VDD_3V3","x":-1400,"y":-1170}]},{"id":"c_u6","designator":"U6","name":"MP1584EN","footprint":"SOIC-8","layer":1,"x":3100,"y":-1700,"pins":[{"number":"1","net":"VCC_12V","x":2980,"y":-1600},{"number":"2","net":"SW","x":2980,"y":-1660},{"number":"3","net":"GND","x":2980,"y":-1720},{"number":"4","net":"FB","x":2980,"y":-1780},{"number":"5","net":"EN","x":3220,"y":-1780},{"number":"8","net":"BST","x":3220,"y":-1600}]},{"id":"c_u7","designator":"U7","name":"LM358DR","footprint":"SOIC-8","layer":1,"x":-200,"y":2100,"pins":[{"number":"1","net":"OP_OUT1","x":-300,"y":2200},{"number":"2","net":"OP_IN1-","x":-300,"y":2160},{"number":"3","net":"OP_IN1+","x":-300,"y":2120},{"number":"4","net":"GND","x":-300,"y":2020},{"number":"8","net":"VCC_5V","x":-100,"y":2020}]},{"id":"c_u8","designator":"U8","name":"AT24C02","footprint":"SOP-8","layer":1,"x":-1600,"y":1900,"pins":[{"number":"1","net":"EEP_A0","x":-1700,"y":1980},{"number":"5","net":"I2C_SDA","x":-1700,"y":1840},{"number":"6","net":"I2C_SCL","x":-1700,"y":1800},{"number":"4","net":"GND","x":-1500,"y":1980},{"number":"8","net":"VDD_3V3","x":-1500,"y":1800}]},{"id":"c_u9","designator":"U9","name":"NE555","footprint":"SOP-8","layer":1,"x":900,"y":2250,"pins":[{"number":"2","net":"TRIG","x":800,"y":2180},{"number":"3","net":"BUZZ_OUT","x":800,"y":2260},{"number":"4","net":"VCC_5V","x":800,"y":2320},{"number":"1","net":"GND","x":1000,"y":2180}]},{"id":"c_q1","designator":"Q1","name":"AO3400A","footprint":"SOT-23","layer":1,"x":2050,"y":-650,"pins":[{"number":"1","net":"MOS_GATE","x":1980,"y":-600},{"number":"2","net":"GND","x":1980,"y":-700},{"number":"3","net":"LOAD_SW","x":2120,"y":-650}]},{"id":"c_q2","designator":"Q2","name":"S8050","footprint":"SOT-23","layer":1,"x":700,"y":-800,"pins":[{"number":"1","net":"BUZZ_DRV","x":630,"y":-750},{"number":"2","net":"GND","x":630,"y":-850},{"number":"3","net":"BUZZ_NEG","x":770,"y":-800}]},{"id":"c_d1","designator":"D1","name":"SS34","footprint":"SMA","layer":1,"x":2200,"y":-1700,"pins":[{"number":"1","net":"GND","x":2100,"y":-1700},{"number":"2","net":"SW","x":2300,"y":-1700}]},{"id":"c_d2","designator":"D2","name":"SMAJ5.0A","footprint":"SMA","layer":1,"x":-3400,"y":2400,"pins":[{"number":"1","net":"VCC_5V","x":-3500,"y":2400},{"number":"2","net":"GND","x":-3300,"y":2400}]},{"id":"c_d3","designator":"D3","name":"1N4148","footprint":"SOD-123","layer":1,"x":1350,"y":-800,"pins":[{"number":"1","net":"BUZZ_OUT","x":1300,"y":-800},{"number":"2","net":"BUZZ_DRV","x":1400,"y":-800}]},{"id":"c_led1","designator":"LED1","name":"LED_Red_0603","footprint":"0603","layer":1,"x":-3200,"y":1100,"pins":[{"number":"1","net":"LED_PWR","x":-3250,"y":1100},{"number":"2","net":"GND","x":-3150,"y":1100}]},{"id":"c_y1","designator":"Y1","name":"8MHz","footprint":"HC-49S-SMD","layer":1,"x":-2700,"y":500,"pins":[{"number":"1","net":"XTAL_IN","x":-2740,"y":500},{"number":"2","net":"XTAL_OUT","x":-2660,"y":500}]},{"id":"c_y2","designator":"Y2","name":"32.768kHz","footprint":"3215","layer":1,"x":-2700,"y":200,"pins":[{"number":"1","net":"RTC_IN","x":-2740,"y":200},{"number":"2","net":"RTC_OUT","x":-2660,"y":200}]},{"id":"c_l1","designator":"L1","name":"10uH 3A","footprint":"CD54","layer":1,"x":2750,"y":-1900,"pins":[{"number":"1","net":"SW","x":2700,"y":-1900},{"number":"2","net":"VCC_5V","x":2800,"y":-1900}]},{"id":"c_fb1","designator":"FB1","name":"120R@100MHz","footprint":"0603","layer":1,"x":-2900,"y":1800,"pins":[{"number":"1","net":"VCC_5V","x":-2940,"y":1800},{"number":"2","net":"VCC_5V_F","x":-2860,"y":1800}]},{"id":"c_c1","designator":"C1","name":"10uF/25V","footprint":"1206","layer":1,"x":-4300,"y":2200,"pins":[{"number":"1","net":"VCC_5V","x":-4350,"y":2200},{"number":"2","net":"GND","x":-4250,"y":2200}]},{"id":"c_c2","designator":"C2","name":"100nF","footprint":"0603","layer":1,"x":-1300,"y":900,"pins":[{"number":"1","net":"VDD_3V3","x":-1340,"y":900},{"number":"2","net":"GND","x":-1260,"y":900}]},{"id":"c_c3","designator":"C3","name":"22pF","footprint":"0402","layer":1,"x":-2700,"y":750,"pins":[{"number":"1","net":"XTAL_IN","x":-2730,"y":750},{"number":"2","net":"GND","x":-2670,"y":750}]},{"id":"c_r1","designator":"R1","name":"10k","footprint":"0603","layer":1,"x":-2200,"y":1000,"pins":[{"number":"1","net":"VDD_3V3","x":-2250,"y":1000},{"number":"2","net":"NRST","x":-2150,"y":1000}]},{"id":"c_r2","designator":"R2","name":"4.7k","footprint":"0603","layer":1,"x":-1100,"y":1900,"pins":[{"number":"1","net":"VDD_3V3","x":-1150,"y":1900},{"number":"2","net":"I2C_SDA","x":-1050,"y":1900}]},{"id":"c_r3","designator":"R3","name":"120R","footprint":"0603","layer":1,"x":3100,"y":1750,"pins":[{"number":"1","net":"CANH","x":3050,"y":1750},{"number":"2","net":"CANL","x":3150,"y":1750}]},{"id":"c_f1","designator":"F1","name":"PPTC 500mA","footprint":"0805","layer":1,"x":-4300,"y":1200,"pins":[{"number":"1","net":"USB_5V","x":-4350,"y":1200},{"number":"2","net":"VCC_5V","x":-4250,"y":1200}]},{"id":"c_j1","designator":"J1","name":"USB-Type-C-16P","footprint":"TYPE-C-16P","layer":1,"x":-3800,"y":-2400,"pins":[{"number":"A4","net":"USB_5V","x":-3820,"y":-2300},{"number":"A5","net":"CC1","x":-3780,"y":-2300},{"number":"A6","net":"USB_DP","x":-3740,"y":-2300},{"number":"A7","net":"USB_DM","x":-3700,"y":-2300},{"number":"A1","net":"GND","x":-3800,"y":-2500}]},{"id":"c_j2","designator":"J2","name":"Header-2x4","footprint":"H2.54-2x4P","layer":1,"x":-1400,"y":2300,"pins":[{"number":"1","net":"VDD_3V3","x":-1430,"y":2400},{"number":"2","net":"SWDIO","x":-1370,"y":2400},{"number":"3","net":"GND","x":-1430,"y":2250},{"number":"4","net":"SWCLK","x":-1370,"y":2250},{"number":"5","net":"UART1_TX","x":-1430,"y":2150},{"number":"6","net":"NRST","x":-1370,"y":2150}]},{"id":"c_j3","designator":"J3","name":"KF301-2P","footprint":"KF301-2P","layer":1,"x":3300,"y":2100,"pins":[{"number":"1","net":"CANH","x":3260,"y":2150},{"number":"2","net":"CANL","x":3340,"y":2150}]},{"id":"c_j4","designator":"J4","name":"DC-005","footprint":"DC-005","layer":1,"x":4000,"y":-800,"pins":[{"number":"1","net":"VCC_12V","x":4080,"y":-800},{"number":"2","net":"GND","x":3920,"y":-800}]},{"id":"c_sw1","designator":"SW1","name":"RESET_KEY","footprint":"SW-SMD-3x6","layer":1,"x":-2450,"y":1000,"pins":[{"number":"1","net":"NRST","x":-2500,"y":1000},{"number":"2","net":"GND","x":-2400,"y":1000}]},{"id":"c_bz1","designator":"BZ1","name":"BUZZER_3V","footprint":"BUZ-9x5.5","layer":1,"x":750,"y":-1300,"pins":[{"number":"1","net":"VCC_5V","x":700,"y":-1300},{"number":"2","net":"BUZZ_NEG","x":800,"y":-1300}]},{"id":"c_tp1","designator":"TP1","name":"TP_3V3","footprint":"TP-1.0","layer":1,"x":-3500,"y":1200,"pins":[{"number":"1","net":"VDD_3V3","x":-3500,"y":1200}]},{"id":"c_tp2","designator":"TP2","name":"TP_GND","footprint":"TP-1.0","layer":1,"x":-3500,"y":1000,"pins":[{"number":"1","net":"GND","x":-3500,"y":1000}]}]};
+window.__ANATOMY_DEMO__ = {"boardName":"AX-7 参考板（离线演示 · 模拟数据）","components":[{"id":"c_u1","designator":"U1","name":"STM32F103C8T6","footprint":"LQFP-48_L7.0-W7.0","layer":1,"x":-1800,"y":500,"manufacturer":"ST","manufacturerId":"STM32F103C8T6","supplierId":"C8734","pins":[{"number":"1","net":"VBAT","x":-2000,"y":780},{"number":"8","net":"VDD_3V3","x":-1600,"y":780},{"number":"23","net":"VSS","x":-2000,"y":220},{"number":"32","net":"VDD_3V3","x":-1600,"y":220},{"number":"7","net":"NRST","x":-2200,"y":600},{"number":"5","net":"XTAL_IN","x":-2200,"y":400},{"number":"6","net":"XTAL_OUT","x":-2200,"y":300},{"number":"34","net":"SWDIO","x":-1400,"y":300},{"number":"37","net":"SWCLK","x":-1400,"y":400},{"number":"30","net":"UART1_TX","x":-1400,"y":600}]},{"id":"c_u2","designator":"U2","name":"AMS1117-3.3","footprint":"SOT-223","layer":1,"x":-3950,"y":1800,"manufacturer":"AMS","supplierId":"C6186","pins":[{"number":"1","net":"GND","x":-4030,"y":1720},{"number":"2","net":"VDD_3V3","x":-3950,"y":1680},{"number":"3","net":"VCC_5V","x":-3870,"y":1720},{"number":"4","net":"VDD_3V3","x":-3950,"y":1880}]},{"id":"c_u3","designator":"U3","name":"CH340C","footprint":"SOP-16","layer":1,"x":-3900,"y":-1400,"manufacturer":"WCH","supplierId":"C84681","pins":[{"number":"1","net":"GND","x":-4080,"y":-1520},{"number":"5","net":"USB_DP","x":-4080,"y":-1280},{"number":"6","net":"USB_DM","x":-4080,"y":-1340},{"number":"7","net":"USB_DP","x":-4080,"y":-1400},{"number":"8","net":"USB_DM","x":-4080,"y":-1460},{"number":"2","net":"UART_TX","x":-3720,"y":-1280},{"number":"3","net":"UART_RX","x":-3720,"y":-1340},{"number":"16","net":"VCC_5V","x":-3720,"y":-1520}]},{"id":"c_u4","designator":"U4","name":"TJA1050","footprint":"SO-8","layer":1,"x":2300,"y":1900,"manufacturer":"NXP","supplierId":"C12078","pins":[{"number":"1","net":"CAN_TX","x":2200,"y":2000},{"number":"2","net":"GND","x":2200,"y":1960},{"number":"3","net":"VCC_5V","x":2200,"y":1920},{"number":"4","net":"CAN_RX","x":2200,"y":1800},{"number":"6","net":"CANL","x":2400,"y":1800},{"number":"7","net":"CANH","x":2400,"y":2000},{"number":"8","net":"RS","x":2400,"y":1920}]},{"id":"c_u5","designator":"U5","name":"W25Q64JVSSIQ","footprint":"SOP-8","layer":1,"x":-1500,"y":-1050,"pins":[{"number":"1","net":"SPI_CS","x":-1600,"y":-990},{"number":"2","net":"SPI_MISO","x":-1600,"y":-1030},{"number":"5","net":"SPI_MOSI","x":-1600,"y":-1130},{"number":"6","net":"SPI_CLK","x":-1600,"y":-1170},{"number":"4","net":"GND","x":-1400,"y":-990},{"number":"8","net":"VDD_3V3","x":-1400,"y":-1170}]},{"id":"c_u6","designator":"U6","name":"MP1584EN","footprint":"SOIC-8","layer":1,"x":3100,"y":-1700,"pins":[{"number":"1","net":"VCC_12V","x":2980,"y":-1600},{"number":"2","net":"SW","x":2980,"y":-1660},{"number":"3","net":"GND","x":2980,"y":-1720},{"number":"4","net":"FB","x":2980,"y":-1780},{"number":"5","net":"EN","x":3220,"y":-1780},{"number":"8","net":"BST","x":3220,"y":-1600}]},{"id":"c_u7","designator":"U7","name":"LM358DR","footprint":"SOIC-8","layer":1,"x":-200,"y":2100,"pins":[{"number":"1","net":"OP_OUT1","x":-300,"y":2200},{"number":"2","net":"OP_IN1-","x":-300,"y":2160},{"number":"3","net":"OP_IN1+","x":-300,"y":2120},{"number":"4","net":"GND","x":-300,"y":2020},{"number":"8","net":"VCC_5V","x":-100,"y":2020}]},{"id":"c_u8","designator":"U8","name":"AT24C02","footprint":"SOP-8","layer":1,"x":-1600,"y":1900,"pins":[{"number":"1","net":"EEP_A0","x":-1700,"y":1980},{"number":"5","net":"I2C_SDA","x":-1700,"y":1840},{"number":"6","net":"I2C_SCL","x":-1700,"y":1800},{"number":"4","net":"GND","x":-1500,"y":1980},{"number":"8","net":"VDD_3V3","x":-1500,"y":1800}]},{"id":"c_u9","designator":"U9","name":"NE555","footprint":"SOP-8","layer":1,"x":900,"y":2250,"pins":[{"number":"2","net":"TRIG","x":800,"y":2180},{"number":"3","net":"BUZZ_OUT","x":800,"y":2260},{"number":"4","net":"VCC_5V","x":800,"y":2320},{"number":"1","net":"GND","x":1000,"y":2180}]},{"id":"c_q1","designator":"Q1","name":"AO3400A","footprint":"SOT-23","layer":1,"x":2050,"y":-650,"pins":[{"number":"1","net":"MOS_GATE","x":1980,"y":-600},{"number":"2","net":"GND","x":1980,"y":-700},{"number":"3","net":"LOAD_SW","x":2120,"y":-650}]},{"id":"c_q2","designator":"Q2","name":"S8050","footprint":"SOT-23","layer":1,"x":700,"y":-800,"pins":[{"number":"1","net":"BUZZ_DRV","x":630,"y":-750},{"number":"2","net":"GND","x":630,"y":-850},{"number":"3","net":"BUZZ_NEG","x":770,"y":-800}]},{"id":"c_d1","designator":"D1","name":"SS34","footprint":"SMA","layer":1,"x":2200,"y":-1700,"pins":[{"number":"1","net":"GND","x":2100,"y":-1700},{"number":"2","net":"SW","x":2300,"y":-1700}]},{"id":"c_d2","designator":"D2","name":"SMAJ5.0A","footprint":"SMA","layer":1,"x":-3400,"y":2400,"pins":[{"number":"1","net":"VCC_5V","x":-3500,"y":2400},{"number":"2","net":"GND","x":-3300,"y":2400}]},{"id":"c_d3","designator":"D3","name":"1N4148","footprint":"SOD-123","layer":1,"x":1350,"y":-800,"pins":[{"number":"1","net":"BUZZ_OUT","x":1300,"y":-800},{"number":"2","net":"BUZZ_DRV","x":1400,"y":-800}]},{"id":"c_led1","designator":"LED1","name":"LED_Red_0603","footprint":"0603","layer":1,"x":-3200,"y":1100,"pins":[{"number":"1","net":"LED_PWR","x":-3250,"y":1100},{"number":"2","net":"GND","x":-3150,"y":1100}]},{"id":"c_y1","designator":"Y1","name":"8MHz","footprint":"HC-49S-SMD","layer":1,"x":-2700,"y":500,"pins":[{"number":"1","net":"XTAL_IN","x":-2740,"y":500},{"number":"2","net":"XTAL_OUT","x":-2660,"y":500}]},{"id":"c_y2","designator":"Y2","name":"32.768kHz","footprint":"3215","layer":1,"x":-2700,"y":200,"pins":[{"number":"1","net":"RTC_IN","x":-2740,"y":200},{"number":"2","net":"RTC_OUT","x":-2660,"y":200}]},{"id":"c_l1","designator":"L1","name":"10uH 3A","footprint":"CD54","layer":1,"x":2750,"y":-1900,"pins":[{"number":"1","net":"SW","x":2700,"y":-1900},{"number":"2","net":"VCC_5V","x":2800,"y":-1900}]},{"id":"c_fb1","designator":"FB1","name":"120R@100MHz","footprint":"0603","layer":1,"x":-2900,"y":1800,"pins":[{"number":"1","net":"VCC_5V","x":-2940,"y":1800},{"number":"2","net":"VCC_5V_F","x":-2860,"y":1800}]},{"id":"c_c1","designator":"C1","name":"10uF/25V","footprint":"1206","layer":1,"x":-4300,"y":2200,"pins":[{"number":"1","net":"VCC_5V","x":-4350,"y":2200},{"number":"2","net":"GND","x":-4250,"y":2200}]},{"id":"c_c2","designator":"C2","name":"100nF","footprint":"0603","layer":1,"x":-1300,"y":900,"pins":[{"number":"1","net":"VDD_3V3","x":-1340,"y":900},{"number":"2","net":"GND","x":-1260,"y":900}]},{"id":"c_c3","designator":"C3","name":"22pF","footprint":"0402","layer":1,"x":-2700,"y":750,"pins":[{"number":"1","net":"XTAL_IN","x":-2730,"y":750},{"number":"2","net":"GND","x":-2670,"y":750}]},{"id":"c_r1","designator":"R1","name":"10k","footprint":"0603","layer":1,"x":-2200,"y":1000,"pins":[{"number":"1","net":"VDD_3V3","x":-2250,"y":1000},{"number":"2","net":"NRST","x":-2150,"y":1000}]},{"id":"c_r2","designator":"R2","name":"4.7k","footprint":"0603","layer":1,"x":-1100,"y":1900,"pins":[{"number":"1","net":"VDD_3V3","x":-1150,"y":1900},{"number":"2","net":"I2C_SDA","x":-1050,"y":1900}]},{"id":"c_r3","designator":"R3","name":"120R","footprint":"0603","layer":1,"x":3100,"y":1750,"pins":[{"number":"1","net":"CANH","x":3050,"y":1750},{"number":"2","net":"CANL","x":3150,"y":1750}]},{"id":"c_f1","designator":"F1","name":"PPTC 500mA","footprint":"0805","layer":1,"x":-4300,"y":1200,"pins":[{"number":"1","net":"USB_5V","x":-4350,"y":1200},{"number":"2","net":"VCC_5V","x":-4250,"y":1200}]},{"id":"c_j1","designator":"J1","name":"USB-Type-C-16P","footprint":"TYPE-C-16P","layer":1,"x":-3800,"y":-2400,"pins":[{"number":"A4","net":"USB_5V","x":-3820,"y":-2300},{"number":"A5","net":"CC1","x":-3780,"y":-2300},{"number":"A6","net":"USB_DP","x":-3740,"y":-2300},{"number":"A7","net":"USB_DM","x":-3700,"y":-2300},{"number":"A1","net":"GND","x":-3800,"y":-2500}]},{"id":"c_j2","designator":"J2","name":"Header-2x4","footprint":"H2.54-2x4P","layer":1,"x":-1400,"y":2300,"pins":[{"number":"1","net":"VDD_3V3","x":-1430,"y":2400},{"number":"2","net":"SWDIO","x":-1370,"y":2400},{"number":"3","net":"GND","x":-1430,"y":2250},{"number":"4","net":"SWCLK","x":-1370,"y":2250},{"number":"5","net":"UART1_TX","x":-1430,"y":2150},{"number":"6","net":"NRST","x":-1370,"y":2150}]},{"id":"c_j3","designator":"J3","name":"KF301-2P","footprint":"KF301-2P","layer":1,"x":3300,"y":2100,"pins":[{"number":"1","net":"CANH","x":3260,"y":2150},{"number":"2","net":"CANL","x":3340,"y":2150}]},{"id":"c_j4","designator":"J4","name":"DC-005","footprint":"DC-005","layer":1,"x":4000,"y":-800,"pins":[{"number":"1","net":"VCC_12V","x":4080,"y":-800},{"number":"2","net":"GND","x":3920,"y":-800}]},{"id":"c_sw1","designator":"SW1","name":"RESET_KEY","footprint":"SW-SMD-3x6","layer":1,"x":-2450,"y":1000,"pins":[{"number":"1","net":"NRST","x":-2500,"y":1000},{"number":"2","net":"GND","x":-2400,"y":1000}]},{"id":"c_bz1","designator":"BZ1","name":"BUZZER_3V","footprint":"BUZ-9x5.5","layer":1,"x":750,"y":-1300,"pins":[{"number":"1","net":"VCC_5V","x":700,"y":-1300},{"number":"2","net":"BUZZ_NEG","x":800,"y":-1300}]},{"id":"c_tp1","designator":"TP1","name":"TP_3V3","footprint":"TP-1.0","layer":1,"x":-3500,"y":1200,"pins":[{"number":"1","net":"VDD_3V3","x":-3500,"y":1200}]},{"id":"c_tp2","designator":"TP2","name":"TP_GND","footprint":"TP-1.0","layer":1,"x":-3500,"y":1000,"pins":[{"number":"1","net":"GND","x":-3500,"y":1000}]}],"routing":{"tracks":[{"kind":"line","net":"BUZZ_DRV","layer":2,"x1":630,"y1":-750,"x2":1400,"y2":-750,"w":10},{"kind":"line","net":"BUZZ_DRV","layer":1,"x1":1400,"y1":-750,"x2":1400,"y2":-800,"w":10},{"kind":"line","net":"BUZZ_NEG","layer":1,"x1":770,"y1":-800,"x2":800,"y2":-800,"w":10},{"kind":"line","net":"BUZZ_NEG","layer":2,"x1":800,"y1":-800,"x2":800,"y2":-1300,"w":10},{"kind":"line","net":"BUZZ_OUT","layer":2,"x1":800,"y1":2260,"x2":1300,"y2":2260,"w":10},{"kind":"line","net":"BUZZ_OUT","layer":1,"x1":1300,"y1":2260,"x2":1300,"y2":-800,"w":10},{"kind":"line","net":"CANH","layer":1,"x1":2400,"y1":2000,"x2":3050,"y2":2000,"w":10},{"kind":"line","net":"CANH","layer":2,"x1":3050,"y1":2000,"x2":3050,"y2":1750,"w":10},{"kind":"line","net":"CANH","layer":2,"x1":3050,"y1":1750,"x2":3260,"y2":1750,"w":10},{"kind":"line","net":"CANH","layer":1,"x1":3260,"y1":1750,"x2":3260,"y2":2150,"w":10},{"kind":"line","net":"CANL","layer":2,"x1":2400,"y1":1800,"x2":3150,"y2":1800,"w":10},{"kind":"line","net":"CANL","layer":1,"x1":3150,"y1":1800,"x2":3150,"y2":1750,"w":10},{"kind":"line","net":"CANL","layer":1,"x1":3150,"y1":1750,"x2":3340,"y2":1750,"w":10},{"kind":"line","net":"CANL","layer":2,"x1":3340,"y1":1750,"x2":3340,"y2":2150,"w":10},{"kind":"line","net":"GND","layer":1,"x1":-4250,"y1":2200,"x2":-4080,"y2":2200,"w":10},{"kind":"line","net":"GND","layer":2,"x1":-4080,"y1":2200,"x2":-4080,"y2":-1520,"w":10},{"kind":"line","net":"GND","layer":2,"x1":-4080,"y1":-1520,"x2":-4030,"y2":-1520,"w":10},{"kind":"line","net":"GND","layer":1,"x1":-4030,"y1":-1520,"x2":-4030,"y2":1720,"w":10},{"kind":"line","net":"GND","layer":1,"x1":-4030,"y1":1720,"x2":-3800,"y2":1720,"w":10},{"kind":"line","net":"GND","layer":2,"x1":-3800,"y1":1720,"x2":-3800,"y2":-2500,"w":10},{"kind":"line","net":"GND","layer":2,"x1":-3800,"y1":-2500,"x2":-3500,"y2":-2500,"w":10},{"kind":"line","net":"GND","layer":1,"x1":-3500,"y1":-2500,"x2":-3500,"y2":1000,"w":10},{"kind":"line","net":"GND","layer":1,"x1":-3500,"y1":1000,"x2":-3300,"y2":1000,"w":10},{"kind":"line","net":"GND","layer":2,"x1":-3300,"y1":1000,"x2":-3300,"y2":2400,"w":10},{"kind":"line","net":"GND","layer":2,"x1":-3300,"y1":2400,"x2":-3150,"y2":2400,"w":10},{"kind":"line","net":"GND","layer":1,"x1":-3150,"y1":2400,"x2":-3150,"y2":1100,"w":10},{"kind":"line","net":"GND","layer":1,"x1":-3150,"y1":1100,"x2":-2670,"y2":1100,"w":10},{"kind":"line","net":"GND","layer":2,"x1":-2670,"y1":1100,"x2":-2670,"y2":750,"w":10},{"kind":"line","net":"GND","layer":2,"x1":-2670,"y1":750,"x2":-2400,"y2":750,"w":10},{"kind":"line","net":"GND","layer":1,"x1":-2400,"y1":750,"x2":-2400,"y2":1000,"w":10},{"kind":"line","net":"GND","layer":1,"x1":-2400,"y1":1000,"x2":-1500,"y2":1000,"w":10},{"kind":"line","net":"GND","layer":2,"x1":-1500,"y1":1000,"x2":-1500,"y2":1980,"w":10},{"kind":"line","net":"GND","layer":2,"x1":-1500,"y1":1980,"x2":-1430,"y2":1980,"w":10},{"kind":"line","net":"GND","layer":1,"x1":-1430,"y1":1980,"x2":-1430,"y2":2250,"w":10},{"kind":"line","net":"GND","layer":1,"x1":-1430,"y1":2250,"x2":-1400,"y2":2250,"w":10},{"kind":"line","net":"GND","layer":2,"x1":-1400,"y1":2250,"x2":-1400,"y2":-990,"w":10},{"kind":"line","net":"GND","layer":2,"x1":-1400,"y1":-990,"x2":-1260,"y2":-990,"w":10},{"kind":"line","net":"GND","layer":1,"x1":-1260,"y1":-990,"x2":-1260,"y2":900,"w":10},{"kind":"line","net":"GND","layer":1,"x1":-1260,"y1":900,"x2":-300,"y2":900,"w":10},{"kind":"line","net":"GND","layer":2,"x1":-300,"y1":900,"x2":-300,"y2":2020,"w":10},{"kind":"line","net":"GND","layer":2,"x1":-300,"y1":2020,"x2":630,"y2":2020,"w":10},{"kind":"line","net":"GND","layer":1,"x1":630,"y1":2020,"x2":630,"y2":-850,"w":10},{"kind":"line","net":"GND","layer":1,"x1":630,"y1":-850,"x2":1000,"y2":-850,"w":10},{"kind":"line","net":"GND","layer":2,"x1":1000,"y1":-850,"x2":1000,"y2":2180,"w":10},{"kind":"line","net":"GND","layer":2,"x1":1000,"y1":2180,"x2":1980,"y2":2180,"w":10},{"kind":"line","net":"GND","layer":1,"x1":1980,"y1":2180,"x2":1980,"y2":-700,"w":10},{"kind":"line","net":"GND","layer":1,"x1":1980,"y1":-700,"x2":2100,"y2":-700,"w":10},{"kind":"line","net":"GND","layer":2,"x1":2100,"y1":-700,"x2":2100,"y2":-1700,"w":10},{"kind":"line","net":"GND","layer":2,"x1":2100,"y1":-1700,"x2":2200,"y2":-1700,"w":10},{"kind":"line","net":"GND","layer":1,"x1":2200,"y1":-1700,"x2":2200,"y2":1960,"w":10},{"kind":"line","net":"GND","layer":1,"x1":2200,"y1":1960,"x2":2980,"y2":1960,"w":10},{"kind":"line","net":"GND","layer":2,"x1":2980,"y1":1960,"x2":2980,"y2":-1720,"w":10},{"kind":"line","net":"GND","layer":2,"x1":2980,"y1":-1720,"x2":3920,"y2":-1720,"w":10},{"kind":"line","net":"GND","layer":1,"x1":3920,"y1":-1720,"x2":3920,"y2":-800,"w":10},{"kind":"line","net":"I2C_SDA","layer":2,"x1":-1700,"y1":1840,"x2":-1050,"y2":1840,"w":10},{"kind":"line","net":"I2C_SDA","layer":1,"x1":-1050,"y1":1840,"x2":-1050,"y2":1900,"w":10},{"kind":"line","net":"NRST","layer":1,"x1":-2500,"y1":1000,"x2":-2200,"y2":1000,"w":10},{"kind":"line","net":"NRST","layer":2,"x1":-2200,"y1":1000,"x2":-2200,"y2":600,"w":10},{"kind":"line","net":"NRST","layer":2,"x1":-2200,"y1":600,"x2":-2150,"y2":600,"w":10},{"kind":"line","net":"NRST","layer":1,"x1":-2150,"y1":600,"x2":-2150,"y2":1000,"w":10},{"kind":"line","net":"NRST","layer":1,"x1":-2150,"y1":1000,"x2":-1370,"y2":1000,"w":10},{"kind":"line","net":"NRST","layer":2,"x1":-1370,"y1":1000,"x2":-1370,"y2":2150,"w":10},{"kind":"line","net":"SW","layer":2,"x1":2300,"y1":-1700,"x2":2700,"y2":-1700,"w":10},{"kind":"line","net":"SW","layer":1,"x1":2700,"y1":-1700,"x2":2700,"y2":-1900,"w":10},{"kind":"line","net":"SW","layer":1,"x1":2700,"y1":-1900,"x2":2980,"y2":-1900,"w":10},{"kind":"line","net":"SW","layer":2,"x1":2980,"y1":-1900,"x2":2980,"y2":-1660,"w":10},{"kind":"line","net":"SWCLK","layer":1,"x1":-1400,"y1":400,"x2":-1370,"y2":400,"w":10},{"kind":"line","net":"SWCLK","layer":2,"x1":-1370,"y1":400,"x2":-1370,"y2":2250,"w":10},{"kind":"line","net":"SWDIO","layer":2,"x1":-1400,"y1":300,"x2":-1370,"y2":300,"w":10},{"kind":"line","net":"SWDIO","layer":1,"x1":-1370,"y1":300,"x2":-1370,"y2":2400,"w":10},{"kind":"line","net":"UART1_TX","layer":1,"x1":-1430,"y1":2150,"x2":-1400,"y2":2150,"w":10},{"kind":"line","net":"UART1_TX","layer":2,"x1":-1400,"y1":2150,"x2":-1400,"y2":600,"w":10},{"kind":"line","net":"USB_5V","layer":2,"x1":-4350,"y1":1200,"x2":-3820,"y2":1200,"w":10},{"kind":"line","net":"USB_5V","layer":1,"x1":-3820,"y1":1200,"x2":-3820,"y2":-2300,"w":10},{"kind":"line","net":"USB_DM","layer":2,"x1":-4080,"y1":-1460,"x2":-4080,"y2":-1340,"w":10},{"kind":"line","net":"USB_DM","layer":2,"x1":-4080,"y1":-1340,"x2":-3700,"y2":-1340,"w":10},{"kind":"line","net":"USB_DM","layer":1,"x1":-3700,"y1":-1340,"x2":-3700,"y2":-2300,"w":10},{"kind":"line","net":"USB_DP","layer":1,"x1":-4080,"y1":-1400,"x2":-4080,"y2":-1280,"w":10},{"kind":"line","net":"USB_DP","layer":1,"x1":-4080,"y1":-1280,"x2":-3740,"y2":-1280,"w":10},{"kind":"line","net":"USB_DP","layer":2,"x1":-3740,"y1":-1280,"x2":-3740,"y2":-2300,"w":10},{"kind":"line","net":"VCC_12V","layer":1,"x1":2980,"y1":-1600,"x2":4080,"y2":-1600,"w":10},{"kind":"line","net":"VCC_12V","layer":2,"x1":4080,"y1":-1600,"x2":4080,"y2":-800,"w":10},{"kind":"line","net":"VCC_5V","layer":2,"x1":-4350,"y1":2200,"x2":-4250,"y2":2200,"w":10},{"kind":"line","net":"VCC_5V","layer":1,"x1":-4250,"y1":2200,"x2":-4250,"y2":1200,"w":10},{"kind":"line","net":"VCC_5V","layer":1,"x1":-4250,"y1":1200,"x2":-3870,"y2":1200,"w":10},{"kind":"line","net":"VCC_5V","layer":2,"x1":-3870,"y1":1200,"x2":-3870,"y2":1720,"w":10},{"kind":"line","net":"VCC_5V","layer":2,"x1":-3870,"y1":1720,"x2":-3720,"y2":1720,"w":10},{"kind":"line","net":"VCC_5V","layer":1,"x1":-3720,"y1":1720,"x2":-3720,"y2":-1520,"w":10},{"kind":"line","net":"VCC_5V","layer":1,"x1":-3720,"y1":-1520,"x2":-3500,"y2":-1520,"w":10},{"kind":"line","net":"VCC_5V","layer":2,"x1":-3500,"y1":-1520,"x2":-3500,"y2":2400,"w":10},{"kind":"line","net":"VCC_5V","layer":2,"x1":-3500,"y1":2400,"x2":-2940,"y2":2400,"w":10},{"kind":"line","net":"VCC_5V","layer":1,"x1":-2940,"y1":2400,"x2":-2940,"y2":1800,"w":10},{"kind":"line","net":"VCC_5V","layer":1,"x1":-2940,"y1":1800,"x2":-100,"y2":1800,"w":10},{"kind":"line","net":"VCC_5V","layer":2,"x1":-100,"y1":1800,"x2":-100,"y2":2020,"w":10},{"kind":"line","net":"VCC_5V","layer":2,"x1":-100,"y1":2020,"x2":700,"y2":2020,"w":10},{"kind":"line","net":"VCC_5V","layer":1,"x1":700,"y1":2020,"x2":700,"y2":-1300,"w":10},{"kind":"line","net":"VCC_5V","layer":1,"x1":700,"y1":-1300,"x2":800,"y2":-1300,"w":10},{"kind":"line","net":"VCC_5V","layer":2,"x1":800,"y1":-1300,"x2":800,"y2":2320,"w":10},{"kind":"line","net":"VCC_5V","layer":2,"x1":800,"y1":2320,"x2":2200,"y2":2320,"w":10},{"kind":"line","net":"VCC_5V","layer":1,"x1":2200,"y1":2320,"x2":2200,"y2":1920,"w":10},{"kind":"line","net":"VCC_5V","layer":1,"x1":2200,"y1":1920,"x2":2800,"y2":1920,"w":10},{"kind":"line","net":"VCC_5V","layer":2,"x1":2800,"y1":1920,"x2":2800,"y2":-1900,"w":10},{"kind":"line","net":"VDD_3V3","layer":2,"x1":-3950,"y1":1680,"x2":-3950,"y2":1880,"w":10},{"kind":"line","net":"VDD_3V3","layer":2,"x1":-3950,"y1":1880,"x2":-3500,"y2":1880,"w":10},{"kind":"line","net":"VDD_3V3","layer":1,"x1":-3500,"y1":1880,"x2":-3500,"y2":1200,"w":10},{"kind":"line","net":"VDD_3V3","layer":1,"x1":-3500,"y1":1200,"x2":-2250,"y2":1200,"w":10},{"kind":"line","net":"VDD_3V3","layer":2,"x1":-2250,"y1":1200,"x2":-2250,"y2":1000,"w":10},{"kind":"line","net":"VDD_3V3","layer":2,"x1":-2250,"y1":1000,"x2":-1600,"y2":1000,"w":10},{"kind":"line","net":"VDD_3V3","layer":1,"x1":-1600,"y1":1000,"x2":-1600,"y2":220,"w":10},{"kind":"line","net":"VDD_3V3","layer":2,"x1":-1600,"y1":220,"x2":-1600,"y2":780,"w":10},{"kind":"line","net":"VDD_3V3","layer":2,"x1":-1600,"y1":780,"x2":-1500,"y2":780,"w":10},{"kind":"line","net":"VDD_3V3","layer":1,"x1":-1500,"y1":780,"x2":-1500,"y2":1800,"w":10},{"kind":"line","net":"VDD_3V3","layer":1,"x1":-1500,"y1":1800,"x2":-1430,"y2":1800,"w":10},{"kind":"line","net":"VDD_3V3","layer":2,"x1":-1430,"y1":1800,"x2":-1430,"y2":2400,"w":10},{"kind":"line","net":"VDD_3V3","layer":2,"x1":-1430,"y1":2400,"x2":-1400,"y2":2400,"w":10},{"kind":"line","net":"VDD_3V3","layer":1,"x1":-1400,"y1":2400,"x2":-1400,"y2":-1170,"w":10},{"kind":"line","net":"VDD_3V3","layer":1,"x1":-1400,"y1":-1170,"x2":-1340,"y2":-1170,"w":10},{"kind":"line","net":"VDD_3V3","layer":2,"x1":-1340,"y1":-1170,"x2":-1340,"y2":900,"w":10},{"kind":"line","net":"VDD_3V3","layer":2,"x1":-1340,"y1":900,"x2":-1150,"y2":900,"w":10},{"kind":"line","net":"VDD_3V3","layer":1,"x1":-1150,"y1":900,"x2":-1150,"y2":1900,"w":10},{"kind":"line","net":"XTAL_IN","layer":2,"x1":-2740,"y1":500,"x2":-2730,"y2":500,"w":10},{"kind":"line","net":"XTAL_IN","layer":1,"x1":-2730,"y1":500,"x2":-2730,"y2":750,"w":10},{"kind":"line","net":"XTAL_IN","layer":1,"x1":-2730,"y1":750,"x2":-2200,"y2":750,"w":10},{"kind":"line","net":"XTAL_IN","layer":2,"x1":-2200,"y1":750,"x2":-2200,"y2":400,"w":10},{"kind":"line","net":"XTAL_OUT","layer":1,"x1":-2660,"y1":500,"x2":-2200,"y2":500,"w":10},{"kind":"line","net":"XTAL_OUT","layer":2,"x1":-2200,"y1":500,"x2":-2200,"y2":300,"w":10}],"vias":[{"net":"BUZZ_DRV","x":1400,"y":-750},{"net":"BUZZ_NEG","x":800,"y":-800},{"net":"BUZZ_OUT","x":1300,"y":2260},{"net":"CANH","x":3050,"y":2000},{"net":"CANH","x":3260,"y":1750},{"net":"CANL","x":3150,"y":1800},{"net":"CANL","x":3340,"y":1750},{"net":"GND","x":-4080,"y":2200},{"net":"GND","x":-4030,"y":-1520},{"net":"GND","x":-3800,"y":1720},{"net":"GND","x":-3500,"y":-2500},{"net":"GND","x":-3300,"y":1000},{"net":"GND","x":-3150,"y":2400},{"net":"GND","x":-2670,"y":1100},{"net":"GND","x":-2400,"y":750},{"net":"GND","x":-1500,"y":1000},{"net":"GND","x":-1430,"y":1980},{"net":"GND","x":-1400,"y":2250},{"net":"GND","x":-1260,"y":-990},{"net":"GND","x":-300,"y":900},{"net":"GND","x":630,"y":2020},{"net":"GND","x":1000,"y":-850},{"net":"GND","x":1980,"y":2180},{"net":"GND","x":2100,"y":-700},{"net":"GND","x":2200,"y":-1700},{"net":"GND","x":2980,"y":1960},{"net":"GND","x":3920,"y":-1720},{"net":"I2C_SDA","x":-1050,"y":1840},{"net":"NRST","x":-2200,"y":1000},{"net":"NRST","x":-2150,"y":600},{"net":"NRST","x":-1370,"y":1000},{"net":"SW","x":2700,"y":-1700},{"net":"SW","x":2980,"y":-1900},{"net":"SWCLK","x":-1370,"y":400},{"net":"SWDIO","x":-1370,"y":300},{"net":"UART1_TX","x":-1400,"y":2150},{"net":"USB_5V","x":-3820,"y":1200},{"net":"USB_DM","x":-3700,"y":-1340},{"net":"USB_DP","x":-3740,"y":-1280},{"net":"VCC_12V","x":4080,"y":-1600},{"net":"VCC_5V","x":-4250,"y":2200},{"net":"VCC_5V","x":-3870,"y":1200},{"net":"VCC_5V","x":-3720,"y":1720},{"net":"VCC_5V","x":-3500,"y":-1520},{"net":"VCC_5V","x":-2940,"y":2400},{"net":"VCC_5V","x":-100,"y":1800},{"net":"VCC_5V","x":700,"y":2020},{"net":"VCC_5V","x":800,"y":-1300},{"net":"VCC_5V","x":2200,"y":2320},{"net":"VCC_5V","x":2800,"y":1920},{"net":"VDD_3V3","x":-3500,"y":1880},{"net":"VDD_3V3","x":-2250,"y":1200},{"net":"VDD_3V3","x":-1600,"y":1000},{"net":"VDD_3V3","x":-1500,"y":780},{"net":"VDD_3V3","x":-1430,"y":1800},{"net":"VDD_3V3","x":-1400,"y":2400},{"net":"VDD_3V3","x":-1340,"y":-1170},{"net":"VDD_3V3","x":-1150,"y":900},{"net":"XTAL_IN","x":-2730,"y":500},{"net":"XTAL_IN","x":-2200,"y":750},{"net":"XTAL_OUT","x":-2200,"y":500}]}};
 	</script>
 	<script>
 	(function () {
@@ -2503,6 +2631,11 @@ window.__ANATOMY_DEMO__ = {"boardName":"AX-7 参考板（离线演示 · 模拟�
 			markerCompId: '',
 			stepMap: [],
 			powerTree: null,
+			// 实际走线数据（layer 1=顶层红，2=底层蓝；kind line/arc）与选中后的连接结果
+			routing: { tracks: [], vias: [] },
+			routeIdx: null,
+			conn: null,
+			connFor: null,
 			// 排查进度持久化（按「工程::板名」+ 位号隔离）
 			boardKey: '',
 			store: null,
@@ -3469,7 +3602,7 @@ window.__ANATOMY_DEMO__ = {"boardName":"AX-7 参考板（离线演示 · 模拟�
 			return { name: boardName, key: boardKeyOf((projTag ? projTag + '::' : '') + boardName) };
 		}
 
-		async function setComponents(rawList, boardName, boardKey) {
+		async function setComponents(rawList, boardName, boardKey, routing) {
 			// 关键：重置状态之前先把上一次留在 EDA 画布上的高亮与标注清干净
 			await cleanupEdaOverlays();
 			var newKey = boardKey || boardKeyOf(boardName || $('boardName').textContent);
@@ -3480,6 +3613,10 @@ window.__ANATOMY_DEMO__ = {"boardName":"AX-7 参考板（离线演示 · 模拟�
 			adoptLegacyBoard();
 			state.rawList = rawList || [];
 			state.libLoaded = 0;
+			var rt = routing || (DEMO && DEMO.routing) || null;
+			state.routing = core.normalizeRouting(rt);
+			state.routeIdx = core.buildRouteIndex(state.routing);
+			state.conn = null; state.connFor = null;
 			state.comps = (rawList || []).map(prepare);
 			state.byId = {}; state.byDesignator = {};
 			var minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
@@ -3665,6 +3802,33 @@ window.__ANATOMY_DEMO__ = {"boardName":"AX-7 参考板（离线演示 · 模拟�
 			$('list').innerHTML = html;
 		}
 
+		function buildRouteSectionHtml(c, conn) {
+			var totalTracks = state.routing && state.routing.tracks ? state.routing.tracks.length : 0;
+			var html = '<div class="route-box">';
+			html += '<div class="route-legend"><span class="sw top"></span>顶层走线（红） <span class="sw bottom"></span>底层走线（蓝）</div>';
+			if (!totalTracks) {
+				html += '<div class="route-empty">未读取到这块板的走线数据（需要在 PCB 编辑页刷新一次）；仍会按网络在板图上标出相连引脚。</div>';
+			} else {
+				html += '<div class="route-meta">本元件 <b>' + conn.pinCount + '</b> 个网络 · 相关走线 <b>' + conn.trackCount + '</b> 段（顶层 <b class="r">' + conn.topCount + '</b> / 底层 <b class="b">' + conn.bottomCount + '</b>' + (conn.innerCount ? ' / 内层 ' + conn.innerCount : '') + '） · 过孔 <b>' + conn.viaCount + '</b></div>';
+			}
+			if (!conn.connected.length) {
+				html += '<div class="route-empty">没有同网络相连的其它元件（可能只连到焊盘 / 测试点 / 未布线的网络）。</div>';
+			} else {
+				html += '<div class="route-sub">相连元件 · 只显示相连的脚（点行可切换查看）</div><div class="route-list">';
+				for (var i = 0; i < conn.connected.length; i++) {
+					var cc = conn.connected[i];
+					var pl = [];
+					for (var j = 0; j < cc.pins.length && j < 6; j++) pl.push('#' + esc(cc.pins[j].number) + ' ' + esc(cc.pins[j].net));
+					if (cc.pins.length > 6) pl.push('…共 ' + cc.pins.length + ' 脚');
+					html += '<div class="route-row" data-jump="' + esc(cc.id) + '" title="点击查看 ' + esc(cc.designator) + '"><span class="rd">' + esc(cc.designator || '—') + '</span>' +
+						'<span class="rp">' + pl.join(' · ') + '</span></div>';
+				}
+				html += '</div>';
+			}
+			html += '</div>';
+			return html;
+		}
+
 		function renderDetail() {
 			var el = $('detail');
 			var c = state.selectedId ? state.byId[state.selectedId] : null;
@@ -3679,6 +3843,8 @@ window.__ANATOMY_DEMO__ = {"boardName":"AX-7 参考板（离线演示 · 模拟�
 				return;
 			}
 			var d = c.diag;
+			var conn = ensureConn();
+			var routeHtml = buildRouteSectionHtml(c, conn);
 			var kv = '';
 			if (d.footprint) kv += '<span>封装</span><b>' + esc(d.footprint) + '</b>';
 			if (d.manufacturer) kv += '<span>厂商</span><b>' + esc(d.manufacturer) + '</b>';
@@ -3814,6 +3980,7 @@ window.__ANATOMY_DEMO__ = {"boardName":"AX-7 参考板（离线演示 · 模拟�
 				'<div class="sec"><div class="sec-title">维修笔记<span class="sec-tools"><span style="color:#7f9db9;font-size:10px">按工程+板名+位号自动保存</span></span></div>' +
 					'<textarea class="memo" id="memoBox" placeholder="记实测电压/阻值、怀疑点、换件情况…（自动保存，导出报告时一并带上）">' + esc(noteOf(c)) + '</textarea></div>' +
 				'<div class="sec"><div class="sec-title">常见故障</div><ul class="faults">' + faults + '</ul></div>' +
+				'<div class="sec"><div class="sec-title">走线连接 · 顶层红 / 底层蓝</div>' + routeHtml + '</div>' +
 				'<div class="sec"><div class="sec-title">引脚与网络</div>' + pinsHtml + '</div>' +
 				'<div class="tips">' + tips + '</div>' +
 				'<div class="disclaimer">※ 以上为内置规则库 + 立创元件库属性/立创库在线数据（按立创编号读取型号与描述）的通用工程经验（按位号前缀 + 型号关键词匹配）；立创库查不到或判不准的型号，可点「＋ 补充 / 修正资料」按型号添加，自定义资料优先生效。具体参数与极限值以器件手册和实测为准。</div>';
@@ -3878,6 +4045,113 @@ window.__ANATOMY_DEMO__ = {"boardName":"AX-7 参考板（离线演示 · 模拟�
 			c.closePath();
 		}
 
+		function ensureConn() {
+			if (state.connFor === state.selectedId && state.conn) return state.conn;
+			if (!state.routeIdx) state.routeIdx = core.buildRouteIndex(state.routing);
+			state.conn = core.routeConnections(state.comps, state.routing, state.selectedId);
+			state.connFor = state.selectedId;
+			return state.conn;
+		}
+		function trackColorOf(lk) { return lk === 'top' ? '#ff4d5a' : (lk === 'bottom' ? '#3d9bff' : '#b07cff'); }
+		function traceArcPath(c2, tr) {
+			var x1 = tr.x1, y1 = tr.y1, x2 = tr.x2, y2 = tr.y2;
+			var dx = x2 - x1, dy = y2 - y1, chord = Math.sqrt(dx * dx + dy * dy);
+			var ang = num(tr.angle, 0);
+			if (!chord || Math.abs(ang) < 0.01 || Math.abs(ang) >= 359.5) {
+				var a0 = toScreen(x1, y1), b0 = toScreen(x2, y2);
+				c2.moveTo(a0.x, a0.y); c2.lineTo(b0.x, b0.y); return;
+			}
+			var rad = Math.abs(ang) * Math.PI / 180;
+			var R = chord / (2 * Math.sin(rad / 2));
+			if (!isFinite(R) || R <= 0) {
+				var a1f = toScreen(x1, y1), b1f = toScreen(x2, y2);
+				c2.moveTo(a1f.x, a1f.y); c2.lineTo(b1f.x, b1f.y); return;
+			}
+			var mx = (x1 + x2) / 2, my = (y1 + y2) / 2;
+			var h = R * Math.cos(rad / 2);
+			var sgn = ang > 0 ? 1 : -1;
+			var cx = mx + (-dy / chord) * h * sgn, cy = my + (dx / chord) * h * sgn;
+			var a1 = Math.atan2(y1 - cy, x1 - cx);
+			var a2 = Math.atan2(y2 - cy, x2 - cx);
+			var delta = a2 - a1;
+			while (delta > Math.PI) delta -= 2 * Math.PI;
+			while (delta < -Math.PI) delta += 2 * Math.PI;
+			var steps = 14;
+			for (var i = 0; i <= steps; i++) {
+				var aa = a1 + delta * (i / steps);
+				var sp = toScreen(cx + Math.cos(aa) * R, cy + Math.sin(aa) * R);
+				if (i === 0) c2.moveTo(sp.x, sp.y); else c2.lineTo(sp.x, sp.y);
+			}
+		}
+		// 选中元件后的实际走线：顶层红、底层蓝（内层紫），并标出过孔
+		function drawRoutes(conn, s) {
+			var idx = state.routeIdx || core.buildRouteIndex(state.routing);
+			ctx.save();
+			ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+			var total = conn.trackCount;
+			var order = ['bottom', 'inner', 'top'];
+			for (var g = 0; g < order.length; g++) {
+				var lk = order[g];
+				var col = trackColorOf(lk);
+				ctx.strokeStyle = col;
+				ctx.shadowColor = col;
+				ctx.shadowBlur = total <= 900 ? 6 : 0;
+				for (var ni = 0; ni < conn.nets.length; ni++) {
+					var arr = idx.byNet[conn.nets[ni]] || [];
+					for (var ti = 0; ti < arr.length; ti++) {
+						var tr = arr[ti];
+						if (tr.lk !== lk) continue;
+						ctx.lineWidth = clamp((tr.w || 8) * s, 1.3, 4.2);
+						ctx.beginPath();
+						if (tr.kind === 'arc') traceArcPath(ctx, tr);
+						else {
+							var a = toScreen(tr.x1, tr.y1), b = toScreen(tr.x2, tr.y2);
+							ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y);
+						}
+						ctx.stroke();
+					}
+				}
+			}
+			for (var vi = 0; vi < conn.nets.length; vi++) {
+				var varr = idx.viaByNet[conn.nets[vi]] || [];
+				for (var vj = 0; vj < varr.length; vj++) {
+					var vp = toScreen(varr[vj].x, varr[vj].y);
+					ctx.beginPath(); ctx.arc(vp.x, vp.y, 3.2, 0, Math.PI * 2);
+					ctx.fillStyle = '#0a1a2a'; ctx.fill();
+					ctx.lineWidth = 1.6; ctx.shadowBlur = 0; ctx.strokeStyle = '#ffd166'; ctx.stroke();
+				}
+			}
+			ctx.restore();
+
+			// 板图左上角图例
+			var fam = getComputedStyle(document.body).fontFamily;
+			ctx.save();
+			ctx.font = '11px ' + fam;
+			ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+			var hasRoutes = !!(state.routing && state.routing.tracks && state.routing.tracks.length);
+			var legend = hasRoutes
+				? ('相连 ' + conn.connected.length + ' 个元件 · ' + conn.trackCount + ' 段走线')
+				: '未读取到板子走线（仅显示同网络相连引脚）';
+			var boxW = 20 + (hasRoutes ? 112 : 0) + ctx.measureText(legend).width + 10;
+			roundRect(ctx, 12, 12, boxW, 28, 6);
+			ctx.fillStyle = 'rgba(4, 14, 26, 0.82)'; ctx.fill();
+			ctx.strokeStyle = 'rgba(56, 242, 255, 0.35)'; ctx.lineWidth = 1; ctx.stroke();
+			var lx = 22, ly = 26;
+			if (hasRoutes) {
+				ctx.strokeStyle = '#ff4d5a'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(lx, ly); ctx.lineTo(lx + 16, ly); ctx.stroke();
+				ctx.fillStyle = '#ffb3b8'; ctx.fillText('顶层', lx + 20, ly + 0.5);
+				lx += 56;
+				ctx.strokeStyle = '#3d9bff'; ctx.beginPath(); ctx.moveTo(lx, ly); ctx.lineTo(lx + 16, ly); ctx.stroke();
+				ctx.fillStyle = '#b7dcff'; ctx.fillText('底层', lx + 20, ly + 0.5);
+				lx += 56;
+				ctx.fillStyle = '#d7ecff';
+			} else {
+				ctx.fillStyle = '#ffd166';
+			}
+			ctx.fillText(legend, lx, ly + 0.5);
+			ctx.restore();
+		}
+
 		function draw() {
 			if (!state.view.ready) fitView();
 			resizeCanvas();
@@ -3930,15 +4204,19 @@ window.__ANATOMY_DEMO__ = {"boardName":"AX-7 参考板（离线演示 · 模拟�
 
 			// 元件（先画未选中，再画选中，保证选中在最上层）
 			var selected = state.selectedId ? state.byId[state.selectedId] : null;
+			var conn = selected ? ensureConn() : null;
+			state._labelRects = [];
 			var order = state.comps.slice().sort(function (a, c2) { return a.bbox.area - c2.bbox.area; });
 			for (var pass = 0; pass < 2; pass++) {
 				for (var i = 0; i < order.length; i++) {
 					var c = order[i];
 					var isSel = selected && selected.id === c.id;
 					if ((pass === 0 && isSel) || (pass === 1 && !isSel)) continue;
-					drawComp(c, c.id === state.selectedId, c.id === state.hoverId, s, selected);
+					drawComp(c, c.id === state.selectedId, c.id === state.hoverId, s, selected, conn);
 				}
 			}
+			// —— 板图叠加⓪：选中元件的实际走线（顶层红 / 底层蓝）+ 只保留相连引脚 ——
+			if (selected && conn) drawRoutes(conn, s);
 
 			// —— 板图叠加①：当前高亮网络（同网络的所有引脚与相关元件） ——
 			if (state.activeNet) {
@@ -3994,13 +4272,39 @@ window.__ANATOMY_DEMO__ = {"boardName":"AX-7 参考板（离线演示 · 模拟�
 			}
 		}
 
-		function drawComp(c, isSel, isHover, s, selected) {
+		function placePinLabel(text, x, y, font, fill) {
+			var rects = state._labelRects || (state._labelRects = []);
+			ctx.font = font;
+			var tw = ctx.measureText(text).width;
+			var box = { x: x - 2, y: y - 7, w: tw + 6, h: 14 };
+			for (var i = 0; i < rects.length; i++) {
+				var r = rects[i];
+				if (box.x < r.x + r.w && box.x + box.w > r.x && box.y < r.y + r.h && box.y + box.h > r.y) return false;
+			}
+			rects.push(box);
+			ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+			ctx.lineWidth = 2.6; ctx.strokeStyle = 'rgba(3, 12, 22, 0.88)';
+			ctx.strokeText(text, x, y);
+			ctx.fillStyle = fill;
+			ctx.fillText(text, x, y);
+			ctx.textAlign = 'start'; ctx.textBaseline = 'alphabetic';
+			return true;
+		}
+		function drawComp(c, isSel, isHover, s, selected, conn) {
 			var p1 = toScreen(c.bbox.x, c.bbox.y + c.bbox.h);
 			var p2 = toScreen(c.bbox.x + c.bbox.w, c.bbox.y);
 			var x = p1.x, y = p1.y, w = p2.x - p1.x, h = p2.y - p1.y;
 			if (p2.x < -50 || p1.x > canvas._w + 50 || p2.y < -50 || p1.y > canvas._h + 50) return;
 			var col = c.cls.color;
 			var dimmed = !!selected && !isSel;
+			var connPins = [];
+			if (conn && conn.selectedId && !isSel) {
+				var cps = c.pins || [];
+				for (var cpi = 0; cpi < cps.length; cpi++) {
+					if (cps[cpi] && cps[cpi].net && conn.netSet[cps[cpi].net]) connPins.push(cps[cpi]);
+				}
+			}
+			var isConnComp = connPins.length > 0;
 
 			ctx.save();
 			if (isSel) {
@@ -4008,42 +4312,61 @@ window.__ANATOMY_DEMO__ = {"boardName":"AX-7 参考板（离线演示 · 模拟�
 				roundRect(ctx, x - 2, y - 2, w + 4, h + 4, 5);
 				ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 1.4; ctx.stroke();
 			}
+			if (isConnComp) {
+				ctx.shadowColor = 'rgba(255, 209, 102, 0.85)'; ctx.shadowBlur = 12;
+			}
 			roundRect(ctx, x, y, w, h, Math.min(4, w / 3, h / 3));
 			ctx.fillStyle = hexAlpha(col, dimmed ? 0.05 : (isSel ? 0.42 : (isHover ? 0.3 : 0.16)));
 			ctx.fill();
 			ctx.shadowBlur = 0;
-			ctx.lineWidth = isSel ? 1.8 : 1;
-			ctx.strokeStyle = hexAlpha(col, dimmed ? 0.25 : (isSel || isHover ? 1 : 0.78));
+			ctx.lineWidth = isSel ? 1.8 : (isConnComp ? 1.5 : 1);
+			ctx.strokeStyle = isConnComp ? 'rgba(255, 209, 102, 0.95)' : hexAlpha(col, dimmed ? 0.25 : (isSel || isHover ? 1 : 0.78));
 			ctx.stroke();
 
-			// 引脚点 + 1 脚小标记
+			var fam = getComputedStyle(document.body).fontFamily;
 			var pins = c.pins || [];
-			for (var i = 0; i < pins.length; i++) {
-				var pin = pins[i];
-				if (typeof pin.x !== 'number' || typeof pin.y !== 'number') continue;
-				var pp = toScreen(pin.x, pin.y);
-				ctx.beginPath();
-				ctx.arc(pp.x, pp.y, isSel ? 2.6 : 1.7, 0, Math.PI * 2);
-				ctx.fillStyle = hexAlpha(col, dimmed ? 0.2 : (isSel ? 0.95 : 0.7));
-				ctx.fill();
-				if (isSel && pin.net) {
-					ctx.font = '10px ' + getComputedStyle(document.body).fontFamily;
-					ctx.fillStyle = 'rgba(215, 236, 255, 0.85)';
-					ctx.fillText(String(pin.net).slice(0, 18), pp.x + 5, pp.y - 4);
+			if (conn && conn.selectedId && !isSel) {
+				// 有选中元件时：其它元件只画真正相连的脚（焊盘），不画无关引脚
+				for (var k = 0; k < connPins.length; k++) {
+					var cp = connPins[k];
+					if (typeof cp.x !== 'number' || typeof cp.y !== 'number') continue;
+					var cpp = toScreen(cp.x, cp.y);
+					ctx.beginPath(); ctx.arc(cpp.x, cpp.y, 5.2, 0, Math.PI * 2);
+					ctx.fillStyle = 'rgba(255, 209, 102, 0.2)'; ctx.fill();
+					ctx.strokeStyle = '#ffd166'; ctx.lineWidth = 1.6; ctx.stroke();
+					ctx.beginPath(); ctx.arc(cpp.x, cpp.y, 2.3, 0, Math.PI * 2);
+					ctx.fillStyle = '#fff3c4'; ctx.fill();
+					var lbl = '#' + cp.number + ' ' + cp.net;
+					if (lbl.length > 16) lbl = lbl.slice(0, 15) + '…';
+					placePinLabel(lbl, cpp.x + 7, cpp.y - 5, '8.5px ' + fam, '#ffe9a8');
+				}
+			} else {
+				// 未进入「只显示相连脚」模式：保持原有引脚点 / 选中元件的网络标注
+				for (var i = 0; i < pins.length; i++) {
+					var pin = pins[i];
+					if (typeof pin.x !== 'number' || typeof pin.y !== 'number') continue;
+					var pp = toScreen(pin.x, pin.y);
+					ctx.beginPath();
+					ctx.arc(pp.x, pp.y, isSel ? 2.6 : 1.7, 0, Math.PI * 2);
+					ctx.fillStyle = hexAlpha(col, dimmed ? 0.2 : (isSel ? 0.95 : 0.7));
+					ctx.fill();
+					if (isSel && pin.net) {
+						placePinLabel(String(pin.net).slice(0, 18), pp.x + 6, pp.y - 5, '10px ' + fam, 'rgba(225, 242, 255, 0.92)');
+					}
 				}
 			}
 
 			// 位号标签
 			if (w >= 22 && h >= 12) {
 				var fs = clamp(Math.round(Math.min(w, h) * 0.36), 8, 13);
-				ctx.font = (isSel ? '700 ' : '') + fs + 'px ' + getComputedStyle(document.body).fontFamily;
+				ctx.font = (isSel ? '700 ' : '') + fs + 'px ' + fam;
 				ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
 				ctx.fillStyle = dimmed ? 'rgba(215,236,255,0.35)' : (isSel ? '#ffffff' : 'rgba(226, 244, 255, 0.92)');
 				var label = c.designator || '';
 				if (label && ctx.measureText(label).width > w - 4) label = label.slice(0, Math.max(2, Math.floor(label.length * (w - 4) / ctx.measureText(label).width)));
 				ctx.fillText(label, x + w / 2, y + h / 2 - (isSel && c.name ? 5 : 0));
 				if (isSel && c.name && w > 44 && h > 24) {
-					ctx.font = '9px ' + getComputedStyle(document.body).fontFamily;
+					ctx.font = '9px ' + fam;
 					ctx.fillStyle = 'rgba(215,236,255,0.8)';
 					var nm = c.name.length > 14 ? c.name.slice(0, 13) + '…' : c.name;
 					ctx.fillText(nm, x + w / 2, y + h / 2 + 7);
@@ -4076,6 +4399,7 @@ window.__ANATOMY_DEMO__ = {"boardName":"AX-7 参考板（离线演示 · 模拟�
 			}
 			var prevId = state.selectedId;
 			state.selectedId = id || null;
+			state.connFor = null;
 			state.activeStep = -1;
 			if (id) setLastDesignator(state.byId[id]);
 			var prev = document.querySelector('.item.sel');
@@ -4586,6 +4910,9 @@ window.__ANATOMY_DEMO__ = {"boardName":"AX-7 参考板（离线演示 · 模拟�
 			// 网络追踪列表里的引脚行 → 定位该焊盘
 			var netRow = t.closest('.net-row');
 			if (netRow) { locatePin(netRow.getAttribute('data-net-pin'), netRow.getAttribute('data-net-pinnum'), state.activeNet); return; }
+			// 走线连接里的相连元件行 → 切换查看该元件
+			var jumpRow = t.closest('[data-jump]');
+			if (jumpRow) { var jid = jumpRow.getAttribute('data-jump'); if (jid && state.byId[jid]) { select(jid); } return; }
 			var btn = t.closest('[data-action]');
 			if (!btn) return;
 			var act = btn.getAttribute('data-action');
@@ -5209,14 +5536,18 @@ window.__ANATOMY_DEMO__ = {"boardName":"AX-7 参考板（离线演示 · 模拟�
 				if (!isPreviewDoc(doc)) {
 					var idn = await boardIdentity();
 					var list0 = await collectFromEda();
-					return { list: list0, name: idn.name, key: idn.key, preview: false, label: docTypeLabel(t), pcb: null };
+					var routing0 = { tracks: [], vias: [] };
+					try { routing0 = await collectRouting(); } catch (e) {}
+					return { list: list0, name: idn.name, key: idn.key, preview: false, label: docTypeLabel(t), pcb: null, routing: routing0 };
 				}
 				var label = docTypeLabel(t);
 				var tabs = await listEditorTabs();
 				var target = await resolvePreviewTarget(doc, tabs);
 				var pcbName = (target.pcb && target.pcb.name) ? String(target.pcb.name) : '';
 				var list = [];
+				var routing = { tracks: [], vias: [] };
 				try { list = await collectFromEda(); } catch (e) { list = []; }
+				try { routing = await collectRouting(); } catch (e) {}
 				if ((!list || !list.length) && target.pcb) {
 					var ec = eda.dmt_EditorControl;
 					var tabId = target.pcbTabId;
@@ -5226,11 +5557,11 @@ window.__ANATOMY_DEMO__ = {"boardName":"AX-7 参考板（离线演示 · 模拟�
 						if (ec) {
 							if (tabId) {
 								var okA = await ec.activateDocument(tabId);
-								if (okA) list = await collectAfterSwitch(tabId, 2500);
+								if (okA) { list = await collectAfterSwitch(tabId, 2500); if (list && list.length) { try { routing = await collectRouting(); } catch (e) {} } }
 							} else if (typeof ec.openDocument === 'function') {
 								openedTabId = await ec.openDocument(target.pcb.uuid);
 								tabId = openedTabId || '';
-								if (tabId) list = await collectAfterSwitch(tabId, 3500);
+								if (tabId) { list = await collectAfterSwitch(tabId, 3500); if (list && list.length) { try { routing = await collectRouting(); } catch (e) {} } }
 							}
 						}
 					} catch (e) {}
@@ -5251,6 +5582,7 @@ window.__ANATOMY_DEMO__ = {"boardName":"AX-7 参考板（离线演示 · 模拟�
 					preview: true,
 					label: label,
 					pcb: target.pcb || null,
+					routing: routing,
 				};
 			}
 
@@ -5302,6 +5634,71 @@ window.__ANATOMY_DEMO__ = {"boardName":"AX-7 参考板（离线演示 · 模拟�
 				} catch (e) {}
 				out.push(item);
 			}
+			return out;
+		}
+
+		// 读取当前板的实际走线（直线 + 圆弧导线）与过孔：layer 1=顶层(红)，2=底层(蓝)
+		async function collectRouting() {
+			var out = { tracks: [], vias: [], ok: false, lines: 0, arcs: 0 };
+			if (!window.eda) return out;
+			try {
+				if (eda.pcb_PrimitiveLine && typeof eda.pcb_PrimitiveLine.getAll === 'function') {
+					var lines = await eda.pcb_PrimitiveLine.getAll();
+					out.ok = true;
+					lines = lines || [];
+					for (var i = 0; i < lines.length; i++) {
+						var ln = lines[i];
+						if (!ln) continue;
+						var lx1 = safeGet(ln, 'getState_StartX'), ly1 = safeGet(ln, 'getState_StartY');
+						var lx2 = safeGet(ln, 'getState_EndX'), ly2 = safeGet(ln, 'getState_EndY');
+						if (typeof lx1 !== 'number' || typeof ly1 !== 'number' || typeof lx2 !== 'number' || typeof ly2 !== 'number') continue;
+						out.tracks.push({
+							kind: 'line',
+							net: String(safeGet(ln, 'getState_Net') || ''),
+							layer: safeGet(ln, 'getState_Layer'),
+							x1: lx1, y1: ly1, x2: lx2, y2: ly2,
+							w: num(safeGet(ln, 'getState_LineWidth'), 0),
+						});
+						out.lines++;
+					}
+				}
+			} catch (e) {}
+			try {
+				if (eda.pcb_PrimitiveArc && typeof eda.pcb_PrimitiveArc.getAll === 'function') {
+					var arcs = await eda.pcb_PrimitiveArc.getAll();
+					out.ok = true;
+					arcs = arcs || [];
+					for (var j = 0; j < arcs.length; j++) {
+						var ar = arcs[j];
+						if (!ar) continue;
+						var ax1 = safeGet(ar, 'getState_StartX'), ay1 = safeGet(ar, 'getState_StartY');
+						var ax2 = safeGet(ar, 'getState_EndX'), ay2 = safeGet(ar, 'getState_EndY');
+						if (typeof ax1 !== 'number' || typeof ay1 !== 'number' || typeof ax2 !== 'number' || typeof ay2 !== 'number') continue;
+						out.tracks.push({
+							kind: 'arc',
+							net: String(safeGet(ar, 'getState_Net') || ''),
+							layer: safeGet(ar, 'getState_Layer'),
+							x1: ax1, y1: ay1, x2: ax2, y2: ay2,
+							angle: num(safeGet(ar, 'getState_ArcAngle'), 0),
+							w: num(safeGet(ar, 'getState_LineWidth'), 0),
+						});
+						out.arcs++;
+					}
+				}
+			} catch (e) {}
+			try {
+				if (eda.pcb_PrimitiveVia && typeof eda.pcb_PrimitiveVia.getAll === 'function') {
+					var vias = await eda.pcb_PrimitiveVia.getAll();
+					vias = vias || [];
+					for (var k = 0; k < vias.length; k++) {
+						var v = vias[k];
+						if (!v) continue;
+						var vx = safeGet(v, 'getState_X'), vy = safeGet(v, 'getState_Y');
+						if (typeof vx !== 'number' || typeof vy !== 'number') continue;
+						out.vias.push({ net: String(safeGet(v, 'getState_Net') || ''), x: vx, y: vy });
+					}
+				}
+			} catch (e) {}
 			return out;
 		}
 
@@ -5358,11 +5755,11 @@ window.__ANATOMY_DEMO__ = {"boardName":"AX-7 参考板（离线演示 · 模拟�
 						$('overlayMsg').innerHTML = '<div class="card"><div class="big">当前 PCB 没有可读取的元件</div>请确认当前标签页是 PCB 编辑器或 3D 预览页，且板上有元件；然后点右上角「刷新」。</div>';
 					}
 					var rb0 = $('retryBtn'); if (rb0) rb0.addEventListener('click', function () { $('overlayMsg').className = 'overlay-msg'; refresh(); });
-					await setComponents([], name, res.key);
+					await setComponents([], name, res.key, res.routing);
 					setStatus('● ' + (res.preview ? (state.previewLabel + '页未读到元件') : '当前 PCB 无元件'), 'warn', name);
 				} else {
 					$('overlayMsg').className = 'overlay-msg';
-					await setComponents(list, name || '当前 PCB', res.key);
+					await setComponents(list, name || '当前 PCB', res.key, res.routing);
 					if (res.preview) {
 						setStatus('● 已读取 ' + list.length + ' 个元件（' + state.previewLabel + '页）', 'ok',
 							'预览页只读查看：点元件看作用、测量与电源树；点「在 PCB 中定位」会自动切到 PCB 编辑页选中并缩放');
@@ -5393,7 +5790,7 @@ window.__ANATOMY_DEMO__ = {"boardName":"AX-7 参考板（离线演示 · 模拟�
 			state.edaOk = false;
 			document.body.classList.add('demo');
 			$('modeTag').textContent = '离线预览 · 模拟数据';
-			await setComponents(DEMO.components || [], DEMO.boardName || 'AX-7 参考板（离线演示）');
+			await setComponents(DEMO.components || [], DEMO.boardName || 'AX-7 参考板（离线演示）', 'demo', DEMO.routing || null);
 			setStatus('● 离线预览模式', 'ok', '模拟板数据 · 仅用于演示界面与规则库');
 			$('btnRefresh').disabled = true;
 		}

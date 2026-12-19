@@ -2008,6 +2008,116 @@
 		return null;
 	}
 
+	// ---------------- 走线连接（顶层红 / 底层蓝） ----------------
+	// EDA 图层号：1=顶层，2=底层（EPCB_LayerId.TOP / BOTTOM）；其他内层归为 inner
+	function layerKindOf(layer) {
+		if (layer === 1) return 'top';
+		if (layer === 2) return 'bottom';
+		var t = String(layer === undefined || layer === null ? '' : layer).trim().toUpperCase();
+		if (t === '1' || t === 'TOP' || t === 'TOP_LAYER' || t === 'TOPLAYER') return 'top';
+		if (t === '2' || t === 'BOTTOM' || t === 'BOTTOM_LAYER' || t === 'BOTTOMLAYER') return 'bottom';
+		return 'inner';
+	}
+
+	function normalizeRouting(routing) {
+		var out = { tracks: [], vias: [] };
+		if (!routing || typeof routing !== 'object') return out;
+		var src = Array.isArray(routing.tracks) ? routing.tracks : [];
+		for (var i = 0; i < src.length; i++) {
+			var tr = src[i];
+			if (!tr) continue;
+			var x1 = Number(tr.x1), y1 = Number(tr.y1), x2 = Number(tr.x2), y2 = Number(tr.y2);
+			if (!isFinite(x1) || !isFinite(y1) || !isFinite(x2) || !isFinite(y2)) continue;
+			out.tracks.push({
+				kind: tr.kind === 'arc' ? 'arc' : 'line',
+				net: String(tr.net || ''),
+				layer: tr.layer,
+				lk: layerKindOf(tr.layer),
+				x1: x1, y1: y1, x2: x2, y2: y2,
+				angle: Number(tr.angle) || 0,
+				w: Number(tr.w) || 0,
+			});
+		}
+		var vv = Array.isArray(routing.vias) ? routing.vias : [];
+		for (var j = 0; j < vv.length; j++) {
+			var v = vv[j];
+			if (!v) continue;
+			var vx = Number(v.x), vy = Number(v.y);
+			if (!isFinite(vx) || !isFinite(vy)) continue;
+			out.vias.push({ net: String(v.net || ''), x: vx, y: vy, layer: v.layer, lk: layerKindOf(v.layer) });
+		}
+		return out;
+	}
+
+	function buildRouteIndex(routing) {
+		var nr = normalizeRouting(routing);
+		var byNet = {}, viaByNet = {};
+		for (var i = 0; i < nr.tracks.length; i++) {
+			var tr = nr.tracks[i];
+			if (!tr.net) continue;
+			if (!byNet[tr.net]) byNet[tr.net] = [];
+			byNet[tr.net].push(tr);
+		}
+		for (var j = 0; j < nr.vias.length; j++) {
+			var v = nr.vias[j];
+			if (!v.net) continue;
+			if (!viaByNet[v.net]) viaByNet[v.net] = [];
+			viaByNet[v.net].push(v);
+		}
+		return { tracks: nr.tracks, vias: nr.vias, byNet: byNet, viaByNet: viaByNet };
+	}
+
+	// 选中元件后：哪些网络、哪些走线（顶/底）、相连的其它元件及它们真正相连的引脚
+	function routeConnections(components, routing, selectedId) {
+		var idx = buildRouteIndex(routing);
+		var comps = components || [];
+		var sel = null, i, j;
+		for (i = 0; i < comps.length; i++) {
+			if (comps[i] && String(comps[i].id) === String(selectedId)) { sel = comps[i]; break; }
+		}
+		var res = {
+			selectedId: selectedId ? String(selectedId) : '',
+			nets: [], netSet: {}, connected: [], pinCount: 0,
+			trackCount: 0, topCount: 0, bottomCount: 0, innerCount: 0, viaCount: 0,
+			totalTracks: idx.tracks.length, totalVias: idx.vias.length,
+		};
+		if (!sel) return res;
+		var pins = Array.isArray(sel.pins) ? sel.pins : [];
+		for (i = 0; i < pins.length; i++) {
+			var n = String((pins[i] && pins[i].net) || '');
+			if (n && !res.netSet[n]) { res.netSet[n] = 1; res.nets.push(n); }
+		}
+		res.pinCount = res.nets.length;
+		for (i = 0; i < comps.length; i++) {
+			var c = comps[i];
+			if (!c || String(c.id) === String(selectedId)) continue;
+			var cp = Array.isArray(c.pins) ? c.pins : [];
+			var hits = [], seen = {};
+			for (j = 0; j < cp.length; j++) {
+				var pn = cp[j] && cp[j].net ? String(cp[j].net) : '';
+				if (!pn || !res.netSet[pn]) continue;
+				var num = String((cp[j] && cp[j].number) || '');
+				var key = num + '|' + pn;
+				if (seen[key]) continue;
+				seen[key] = 1;
+				hits.push({ number: num, net: pn });
+			}
+			if (hits.length) res.connected.push({ id: String(c.id), designator: String(c.designator || ''), name: String(c.name || ''), pins: hits });
+		}
+		res.connected.sort(function (a, b) { return a.designator.localeCompare(b.designator, 'zh-CN', { numeric: true }); });
+		for (i = 0; i < res.nets.length; i++) {
+			var tn = res.nets[i], arr = idx.byNet[tn] || [];
+			res.trackCount += arr.length;
+			for (j = 0; j < arr.length; j++) {
+				if (arr[j].lk === 'top') res.topCount++;
+				else if (arr[j].lk === 'bottom') res.bottomCount++;
+				else res.innerCount++;
+			}
+			res.viaCount += (idx.viaByNet[tn] || []).length;
+		}
+		return res;
+	}
+
 	var API = {
 		resolvePreviewPcb: resolvePreviewPcb,
 		previewTitleCandidates: previewTitleCandidates,
@@ -2032,6 +2142,10 @@
 		buildReport: buildReport,
 		voltageFromNetName: voltageFromNetName,
 		voltageFromPart: voltageFromPart,
+		layerKindOf: layerKindOf,
+		normalizeRouting: normalizeRouting,
+		buildRouteIndex: buildRouteIndex,
+		routeConnections: routeConnections,
 	};
 
 	global.AnatomyCore = API;
